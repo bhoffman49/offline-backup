@@ -6,8 +6,8 @@ object FormMain: TFormMain
   Caption = 'Offline Backup'
   ClientHeight = 540
   ClientWidth = 860
-  Constraints.MinHeight = 420
-  Constraints.MinWidth = 680
+  Constraints.MinHeight = 560
+  Constraints.MinWidth = 760
   Position = poScreenCenter
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate

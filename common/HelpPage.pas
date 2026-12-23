@@ -1,7 +1,8 @@
-unit AboutBox;
+unit HelpPage;
 
-{ The About window, opened from "About Offline Backup..." in the main window's title-bar (system) menu. Built in code
-  here so the Delphi VCL and Lazarus LCL editions show the same window. }
+{ What the Help tab shows: name, version and where the program comes from; also reached from "About Offline
+  Backup..." in the main window's title-bar (system) menu. And the user guide, a page of HTML inside the exe. Built
+  in code here so the Delphi VCL and Lazarus LCL editions show the same. }
 
 {$IFDEF FPC}{$mode delphi}{$H+}{$ENDIF}
 
@@ -16,7 +17,25 @@ const
 
 // adds a separator and "About Offline Backup..." to the window's system menu; call it each time the window handle is made
 procedure AddAboutToSystemMenu(Wnd: HWND);
-procedure ShowAboutBox(AOwner: TComponent);
+// opens the user guide in the web browser
+procedure OpenUserGuide(Wnd: HWND);
+procedure OpenWebsite(Wnd: HWND);
+
+type
+  THelpPage = class(TPanel)
+  private
+    FIcon: HICON;
+    FIconBox: TPaintBox;
+    function Scale(N: Integer): Integer;
+    function TextWidthOf(L: TLabel): Integer;
+    function AddLabel(const Text: string; Top, Size: Integer; Bold: Boolean): TLabel;
+    function AddLink(const Prefix, Text, Url: string; Top: Integer): TLabel;
+    procedure IconPaint(Sender: TObject);
+    procedure LinkClick(Sender: TObject);
+  public
+    constructor CreateIn(AParent: TWinControl);
+    destructor Destroy; override;
+  end;
 
 implementation
 
@@ -30,22 +49,6 @@ const
   SOURCE = 'github.com/bhoffman49/offline-backup';
   SOURCE_URL = 'https://github.com/bhoffman49/offline-backup';
 
-type
-  TAboutForm = class(TForm)
-  private
-    FIcon: HICON;
-    FIconBox: TPaintBox;
-    function Scale(N: Integer): Integer;
-    function TextWidthOf(L: TLabel): Integer;
-    function AddLabel(const Text: string; Top, Size: Integer; Bold: Boolean): TLabel;
-    function AddLink(const Prefix, Text, Url: string; Top: Integer): TLabel;
-    procedure IconPaint(Sender: TObject);
-    procedure LinkClick(Sender: TObject);
-  public
-    constructor CreateAbout(AOwner: TComponent);
-    destructor Destroy; override;
-  end;
-
 procedure AddAboutToSystemMenu(Wnd: HWND);
 var
   Menu: HMENU;
@@ -56,19 +59,35 @@ begin
   AppendMenuW(Menu, MF_STRING, SC_ABOUTBOX, 'About Offline Backup...');
 end;
 
-procedure ShowAboutBox(AOwner: TComponent);
-var
-  F: TAboutForm;
+procedure OpenUrl(Wnd: HWND; const Url: string);
 begin
-  F := TAboutForm.CreateAbout(AOwner);
-  try
-    F.ShowModal;
-  finally
-    F.Free;
-  end;
+  ShellExecuteW(Wnd, 'open', PWideChar(UnicodeString(Url)), nil, nil, SW_SHOWNORMAL);
 end;
 
-function TAboutForm.Scale(N: Integer): Integer;
+procedure OpenWebsite(Wnd: HWND);
+begin
+  OpenUrl(Wnd, WEBSITE_URL);
+end;
+
+{ The guide is the resource HELPHTML; a browser needs a file, so it is written to the temporary folder first }
+procedure OpenUserGuide(Wnd: HWND);
+var
+  Buf: array[0..MAX_PATH] of WideChar;
+  Path: string;
+  Res: TResourceStream;
+begin
+  if GetTempPathW(MAX_PATH, Buf) = 0 then Exit;
+  Path := string(UnicodeString(PWideChar(@Buf[0]))) + 'OfflineBackup-Help.html';
+  Res := TResourceStream.Create(HInstance, 'HELPHTML', RT_RCDATA);
+  try
+    Res.SaveToFile(Path);
+  finally
+    Res.Free;
+  end;
+  OpenUrl(Wnd, Path);
+end;
+
+function THelpPage.Scale(N: Integer): Integer;
 begin
   {$IFDEF FPC}
   Result := MulDiv(N, Screen.PixelsPerInch, 96);
@@ -78,7 +97,7 @@ begin
 end;
 
 // LCL sizes a label only once the window is shown, so its Width is not known yet: measure the text instead
-function TAboutForm.TextWidthOf(L: TLabel): Integer;
+function THelpPage.TextWidthOf(L: TLabel): Integer;
 {$IFDEF FPC}
 var
   B: TBitmap;
@@ -97,7 +116,7 @@ begin
 end;
 {$ENDIF}
 
-function TAboutForm.AddLabel(const Text: string; Top, Size: Integer; Bold: Boolean): TLabel;
+function THelpPage.AddLabel(const Text: string; Top, Size: Integer; Bold: Boolean): TLabel;
 begin
   Result := TLabel.Create(Self);
   Result.Parent := Self;
@@ -109,7 +128,7 @@ begin
 end;
 
 // "Prefix" in the normal colour, then a link label just after it
-function TAboutForm.AddLink(const Prefix, Text, Url: string; Top: Integer): TLabel;
+function THelpPage.AddLink(const Prefix, Text, Url: string; Top: Integer): TLabel;
 var
   P: TLabel;
 begin
@@ -124,65 +143,55 @@ begin
   Result.OnClick := LinkClick;
 end;
 
-constructor TAboutForm.CreateAbout(AOwner: TComponent);
+constructor THelpPage.CreateIn(AParent: TWinControl);
 var
-  Last: TLabel;
-  Close: TButton;
-  W, I: Integer;
+  L: TLabel;
 begin
-  inherited CreateNew(AOwner);
-  Caption := 'About Offline Backup';
-  BorderStyle := bsDialog;
-  Position := poMainFormCenter;
+  inherited Create(AParent);
+  Visible := False;
+  Parent := AParent;                // first, so the sizes below follow its scaling
+  Align := alClient;
+  BevelOuter := bvNone;
+  Caption := '';
   Font.Name := 'Segoe UI';
+  {$IFNDEF FPC}
+  ParentBackground := False;
+  {$ENDIF}
   Color := clWindow;
 
   FIconBox := TPaintBox.Create(Self);
   FIconBox.Parent := Self;
-  FIconBox.SetBounds(Scale(20), Scale(20), Scale(96), Scale(96));
+  FIconBox.SetBounds(Scale(24), Scale(24), Scale(96), Scale(96));
   FIconBox.OnPaint := IconPaint;
   // the exe's own icon; Windows picks the nearest size it holds
   FIcon := LoadImage(HInstance, 'MAINICON', IMAGE_ICON, Scale(96), Scale(96), 0);
 
-  AddLabel('Offline Backup ' + AppVersion, 18, 20, True);
-  AddLabel('Developer: ' + DEVELOPER, 62, 11, False);
-  AddLink('Website:', WEBSITE, WEBSITE_URL, 88);
-  AddLink('Source code:', SOURCE, SOURCE_URL, 110);
-  Last := AddLabel('Free software under the MIT License.', 140, 9, False);
-  Last.Font.Color := clGrayText;
-
-  W := Scale(140);
-  for I := 0 to ControlCount - 1 do
-    if (Controls[I] is TLabel) and (Controls[I].Left + TextWidthOf(TLabel(Controls[I])) > W) then
-      W := Controls[I].Left + TextWidthOf(TLabel(Controls[I]));
-  ClientWidth := W + Scale(24);
-
-  Close := TButton.Create(Self);
-  Close.Parent := Self;
-  Close.Caption := 'Close';
-  Close.SetBounds((ClientWidth - Scale(90)) div 2, Last.Top + Scale(36), Scale(90), Scale(28));
-  Close.ModalResult := mrCancel;
-  Close.Cancel := True;
-  Close.Default := True;
-  ClientHeight := Close.Top + Close.Height + Scale(14);
-  ActiveControl := Close;
+  AddLabel('Offline Backup ' + AppVersion, 20, 18, True);
+  L := AddLabel('Copies the folders you choose to drives that stay unplugged.', 60, 10, False);
+  L.Font.Color := clGrayText;
+  AddLabel('Press F1 anywhere in the program for the user guide.', 92, 10, False);
+  AddLabel('Developer: ' + DEVELOPER, 124, 10, False);
+  AddLink('Website:', WEBSITE, WEBSITE_URL, 148);
+  AddLink('Source code:', SOURCE, SOURCE_URL, 172);
+  L := AddLabel('Free software under the MIT License.', 204, 9, False);
+  L.Font.Color := clGrayText;
 end;
 
-destructor TAboutForm.Destroy;
+destructor THelpPage.Destroy;
 begin
   if FIcon <> 0 then DestroyIcon(FIcon);
   inherited;
 end;
 
-procedure TAboutForm.IconPaint(Sender: TObject);
+procedure THelpPage.IconPaint(Sender: TObject);
 begin
   if FIcon <> 0 then
     DrawIconEx(FIconBox.Canvas.Handle, 0, 0, FIcon, FIconBox.Width, FIconBox.Height, 0, 0, DI_NORMAL);
 end;
 
-procedure TAboutForm.LinkClick(Sender: TObject);
+procedure THelpPage.LinkClick(Sender: TObject);
 begin
-  ShellExecuteW(Handle, 'open', PWideChar(UnicodeString((Sender as TLabel).Hint)), nil, nil, SW_SHOWNORMAL);
+  OpenUrl(Handle, (Sender as TLabel).Hint);
 end;
 
 end.

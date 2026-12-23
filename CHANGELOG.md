@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0 - not released yet
+
+- **New look**: tabs along the top (Backup, Drives, MD5 check, Checksum Applet, Settings, Help) with each tab's
+  commands in a bar under them, in place of the sidebar and the column of buttons on the right. The window opens
+  larger, and the bar can be used from the keyboard.
+- **The preview and the page for a backup folder open inside the window** instead of in windows of their own. The other
+  tabs wait until you choose. Questions about safety still pop up.
+- **User guide built in**: press **F1**, or Help > User guide. It opens in your web browser and needs no internet.
+- The **Help** tab replaces the About box.
+- Copying, the archive, checksums and the files on the drives work as they did in 0.12.
+
 ## 0.12.0 - 2026-11-25
 
 - **Checksums are read several files at once**, like ExactFile: making a list in the **Checksum Applet**, the **MD5

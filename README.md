@@ -6,18 +6,19 @@ them. Each drive knows which folders it backs up. Before anything changes on a d
 that would be overwritten or deleted are kept in the day's archive (`ARCHIVE\MMDDYY`) first; moved files are moved on the drive instead
 of copied again; and CRC32 / MD5 checksums let you verify a drive at any time, even on another PC.
 
-Version **0.12.0** - public beta. MIT licensed (see `LICENSE`). See `CHANGELOG.md`.
+Version **0.13.0** - public beta. MIT licensed (see `LICENSE`). See `CHANGELOG.md`.
 
 ## Download and install
 
-1. Download `OfflineBackup-0.12.0-win64.zip` from the Releases page and unzip it to a folder you can write to
+1. Download `OfflineBackup-0.13.0-win64.zip` from the Releases page and unzip it to a folder you can write to
    (for example `Documents\OfflineBackup`).
 2. Start `OfflineBackup.exe` - its window opens, and it stays in the tray when you close the window.
    Windows may warn that the program is unknown (it is not code-signed): **More info** > **Run anyway**.
 3. Name a USB drive `OFFLINE-A` in File Explorer, plug it in, and set it up under **Drives** (what it is
    for, which folders it backs up). Then **Backup** > **Start copy**.
 
-Needs Windows 10 or 11, 64-bit (robocopy is part of Windows). The zip has a short how-to (`README.txt`).
+Needs Windows 10 or 11, 64-bit (robocopy is part of Windows). The zip has a short how-to (`README.txt`), and **F1** in
+the program opens the full user guide.
 
 ## Screenshots
 
@@ -84,7 +85,10 @@ common\
                        prune, LAST-COPY.txt, flush. No UI code. Compiles under both compilers
                        ({$mode delphiunicode} under FPC).
   DriveWatcher.pas     WM_DEVICECHANGE via its own hidden window (works the same in VCL and LCL)
-  SideBar.pas          the main window's left column of large icon buttons (drawn the same in VCL and LCL)
+  Ribbon.pas           the main window's tabs and commands (drawn the same in VCL and LCL). A command stands in for a
+                       button of its page: it shows that button's text and state, and a click clicks the button
+  InWindow.pas         shows a form (the preview, a backup folder) as a page inside the main window
+  HelpPage.pas         the Help tab, and opening the user guide the exe carries (help\OfflineBackup-Help.html)
   Hashes.pas           15 hash algorithms (MD5, SHA1/256/384/512, CRC32, RIPEMD, Tiger, ...) for the Checksums
                        area and the MD5 check of other lists (from the Checksum Applet Creator)
   Digests.pas          checksum list formats: writing them, and reading .md5/.sha1/.sha256/.sfv/BSD-style lists
@@ -93,11 +97,13 @@ common\
                        share the files out (Windows API only, so the checksum program uses it too)
   ReadingPanel.pas     the files being read right now, under the drive list (drawn the same in VCL and LCL)
   OfflineBackup.ico    app + tray icon (made by tools\make-icon.py)
-  icons\               the sidebar's icons (made by tools\make-sidebar-icons.py) and checksum-program.ico
+  icons\               the large command icons (made by tools\make-sidebar-icons.py) and checksum-program.ico
+help\                  OfflineBackup-Help.html - the user guide, built into the exe
 stub\                  CheckStub.dpr - the small checksum program the Checksum Applet area writes (plain Win32, no
                        VCL/LCL); each build.cmd builds it first and the exe keeps it as a resource
 delphi\                VCL edition: OfflineBackup.dpr, .rc + manifest, build.cmd, the main window (MainForm),
-                       its pages (DrivesPage, CheckPage, SettingsPage, ChecksumsPage - frames) and the pop-ups (PreviewForm,
+                       its pages (DrivesPage, CheckPage, SettingsPage, ChecksumsPage - frames) and the two forms shown
+                       inside the window (PreviewForm,
                        SourceForm), as .pas/.dfm
 lazarus\               LCL edition: OfflineBackup.lpi/.lpr, build.cmd, the same forms and pages (.pas/.lfm)
 tests\                 EngineTest.dpr - runs the engine against throw-away folders; run-tests.cmd
@@ -152,9 +158,11 @@ Start `OfflineBackup.exe`: its window opens, and it also sits in the tray (add `
 only, for example from a shortcut in the Startup folder). Closing the window keeps it running in the tray. When an
 `OFFLINE-x` drive is plugged in while the window is closed, it shows a balloon and opens its window.
 
-The window has a sidebar on the left with one area each - **Backup**, **Drives**, **MD5 check**,
-**Settings** and **Checksum Applet** - tabs along the top of each area, the area's buttons on the right, and a status bar at the bottom
-(what is happening, and how many OFFLINE drives are plugged in).
+The window has tabs along the top - **Backup**, **Drives**, **MD5 check**, **Checksum Applet**, **Settings** and
+**Help** - with the commands of the tab in the bar under them, and a status bar at the bottom (what is happening, and
+how many OFFLINE drives are plugged in). The **Show** commands switch between the views of a tab. The preview and the
+page for a backup folder open inside the window; the other tabs wait until you finish or cancel them. **F1** opens the
+user guide, which is built into the program.
 
 **Backup** lists the OFFLINE drives plugged in. **Start copy** copies to every set-up drive among them, one after
 another, each with its own folders. Below the list (drag the divider to resize it) the copy shows the file being
@@ -182,7 +190,7 @@ A drive is copied to only when it has a map **with a folder list**. A drive with
 without a folder list (written before drives had their own lists) counts as "no folders chosen yet". Both show
 in the window, Start copy skips them, and the engine refuses them too.
 
-**Drives** (sidebar or tray menu) picks a plugged-in drive at the top and, for that drive, on the **Folders** tab:
+**Drives** (tab or tray menu) picks a plugged-in drive at the top and, for that drive, in the **Folders** view:
 
 - **What this drive is for** - a short description
 - **Folders this drive backs up** - `source  to  <letter>-mirror\<name>`. **Add folder...** picks any folder on
@@ -253,7 +261,7 @@ New checksums) shows under **Backup**, and it can be cancelled there. Results:
 Each Verify goes into the drive's history ("verified ok", "verify: 2 bad"). Lists from before MD5s were kept get
 their MD5s (and their `.md5` file) at the next Verify.
 
-**MD5 check** (sidebar, or Check MD5 file... on the tray menu) checks the files listed in any `.md5` file - one of
+**MD5 check** (tab, or Check MD5 file... on the tray menu) checks the files listed in any `.md5` file - one of
 the drive's, or one made by ExactFile or md5sum (`md5 *path` and `md5  path` lines, BSD-style `MD5 (path) = md5`
 lines; `;` and `#` comments; paths relative to the file's folder). Other checksum lists work the same way:
 `.sha1`, `.sha256`, `.sha384`, `.sha512`, `.sfv` (CRC32) and the other algorithms of the **Checksum Applet** area, found
@@ -278,7 +286,7 @@ their checksums, so nothing is lost for good.
 
 ## Checksum Applet
 
-**Checksum Applet** (the last button in the sidebar) makes a checksum list for any folder, not only backups: choose a
+**Checksum Applet** makes a checksum list for any folder, not only backups: choose a
 folder (with or without its subfolders), leave out files you don't want listed, pick the **checksum** (MD5,
 SHA1, SHA256, SHA384, SHA512, CRC32, Adler32, RIPEMD128/160, Tiger128/160/192, GOST, MD2, MD4) and the **list
 format**, then **Make checksums**. The list is saved in that folder as `checksum.md5` (`.sha256`, `.sfv`, ...):
@@ -301,7 +309,7 @@ being made, no copy, Verify or MD5 check starts (and the other way round).
 
 ## Settings
 
-**Settings** (sidebar or tray menu) holds what is the same for every drive, on five tabs:
+**Settings** (tab or tray menu) holds what is the same for every drive, in five views:
 
 - **Folders for new drives** - the folders Drives offers with **Add folders from Settings** when you set up a drive
   (empty at first - you add your own). The name on the drive is the folder's name, with ` (2)`, ` (3)` ...

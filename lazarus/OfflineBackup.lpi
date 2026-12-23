@@ -16,7 +16,7 @@
         <DpiAware Value="True/PM_V2"/>
       </XPManifest>
       <Icon Value="0"/>
-      <Resources Count="8">
+      <Resources Count="9">
         <Resource_0 FileName="..\common\icons\backup.ico" Type="RCDATA" ResourceName="SIDE_BACKUP"/>
         <Resource_1 FileName="..\common\icons\drives.ico" Type="RCDATA" ResourceName="SIDE_DRIVES"/>
         <Resource_2 FileName="..\common\icons\check.ico" Type="RCDATA" ResourceName="SIDE_CHECK"/>
@@ -25,13 +25,14 @@
         <Resource_5 FileName="..\common\icons\checksums.ico" Type="RCDATA" ResourceName="SIDE_CHECKSUMS"/>
         <Resource_6 FileName="..\build\lazarus\stub\CheckStub.exe" Type="RCDATA" ResourceName="CHECKSTUB"/>
         <Resource_7 FileName="..\common\icons\checksum-program.ico" Type="RCDATA" ResourceName="CHECKICON"/>
+        <Resource_8 FileName="..\help\OfflineBackup-Help.html" Type="RCDATA" ResourceName="HELPHTML"/>
       </Resources>
     </General>
     <VersionInfo>
       <UseVersionInfo Value="True"/>
-      <MinorVersionNr Value="12"/>
+      <MinorVersionNr Value="13"/>
       <RevisionNr Value="0"/>
-      <StringTable FileDescription="Offline Backup - copies chosen folders to OFFLINE-x USB drives" LegalCopyright="Copyright (c) 2026 bhoffman - MIT License" ProductName="Offline Backup" ProductVersion="0.12.0"/>
+      <StringTable FileDescription="Offline Backup - copies chosen folders to OFFLINE-x USB drives" LegalCopyright="Copyright (c) 2026 bhoffman - MIT License" ProductName="Offline Backup" ProductVersion="0.13.0"/>
     </VersionInfo>
     <BuildModes Count="1">
       <Item1 Name="default" Default="True"/>

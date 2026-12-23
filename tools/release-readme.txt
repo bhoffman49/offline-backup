@@ -33,9 +33,9 @@ FIRST BACKUP
    Rename (or Properties), and type OFFLINE-A. The app only ever writes to drives
    named OFFLINE-A ... OFFLINE-Z - never to any other drive.
 2. Plug it in. The window says it is new.
-3. Click Drives on the left, type what the drive is for, click Add folder... for
+3. Click the Drives tab, type what the drive is for, click Add folder for
    each folder it should back up, then Set up this drive.
-4. Click Backup on the left, then Start copy. A preview shows what will be copied
+4. Click the Backup tab, then Start copy. A preview shows what will be copied
    - click Copy. The progress shows under the list of drives.
 5. When it says "safe to unplug", unplug the drive and keep it somewhere else.
 
@@ -45,6 +45,7 @@ moved files are moved on the drive, and the preview shows it all first.
 
 GOOD TO KNOW
 ------------
+- Press F1 in the program for the user guide.
 - Nothing on the drive changes before you click Copy in the preview.
 - Files that would be overwritten or deleted are first kept in the day's archive
   on the drive (ARCHIVE\MMDDYY, e.g. ARCHIVE\112326 for 23 Nov 2026), for 90 days

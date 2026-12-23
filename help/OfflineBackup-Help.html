@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline Backup Help</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5b6475; --line: #dde1e8;
+    --accent: #125c68; --accent-soft: #e2f0f2; --ok: #1f7a34; --bad: #b3261e; --pend: #6b7280;
+    --note: #fff7e0; --note-line: #e8c35a; --warn: #fdecea; --warn-line: #e3a19b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181e; --panel: #1d2129; --text: #e4e7ec; --muted: #9aa3b2; --line: #2e3440;
+      --accent: #6fc3d0; --accent-soft: #1d3438; --ok: #5cc677; --bad: #f08a82; --pend: #a0a7b4;
+      --note: #2d2816; --note-line: #8a7330; --warn: #33201e; --warn-line: #8a4a44;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  a { color: var(--accent); }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 14px 24px;
+           display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 22px; }
+  header .ver { color: var(--muted); font-size: 13px; }
+  header input { margin-left: auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+                 background: var(--bg); color: var(--text); font: inherit; width: 240px; }
+  .wrap { display: flex; max-width: 1100px; margin: 0 auto; }
+  nav { width: 230px; flex: none; position: sticky; top: 0; align-self: flex-start;
+        max-height: 100vh; overflow-y: auto; padding: 18px 10px 18px 20px; }
+  nav a { display: block; padding: 4px 10px; border-radius: 6px; text-decoration: none;
+          color: var(--muted); font-size: 14px; }
+  nav a:hover { background: var(--accent-soft); color: var(--text); }
+  nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  main { flex: 1; min-width: 0; padding: 10px 24px 60px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+            padding: 6px 22px 14px; margin: 14px 0; }
+  section.hide { display: none; }
+  h2 { font-size: 19px; margin: 14px 0 6px; }
+  h3 { font-size: 15px; margin: 14px 0 4px; }
+  ol, ul { padding-left: 22px; }
+  li { margin: 3px 0; }
+  kbd, .btn { display: inline-block; padding: 0 7px; border: 1px solid var(--line); border-bottom-width: 2px;
+              border-radius: 5px; background: var(--bg); font-size: 13px; white-space: nowrap; }
+  .note, .warn { border-left: 4px solid var(--note-line); background: var(--note); padding: 8px 12px;
+                 border-radius: 6px; margin: 10px 0; }
+  .warn { border-left-color: var(--warn-line); background: var(--warn); }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+  th { background: var(--bg); }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; }
+  .pend { color: var(--pend); font-weight: 600; }
+  code { font-family: Consolas, monospace; font-size: 13px; background: var(--bg); padding: 0 4px; border-radius: 4px; }
+  .empty { display: none; color: var(--muted); padding: 20px 4px; }
+  mark { background: #ffe27a; color: #000; border-radius: 2px; }
+  @media (max-width: 760px) { nav { display: none; } header input { width: 100%; margin-left: 0; } }
+  @media print { nav, header input { display: none; } section { break-inside: avoid; border: none; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Offline Backup Help</h1>
+  <span class="ver">Version 0.13</span>
+  <input id="q" type="search" placeholder="Search this help..." aria-label="Search this help">
+</header>
+<div class="wrap">
+<nav id="toc"></nav>
+<main>
+
+<section id="what">
+<h2>What Offline Backup does</h2>
+<p>Offline Backup copies the folders you choose onto USB drives that you keep unplugged. A drive that sits in a drawer can't be
+reached by ransomware, a failed disk or a bad mistake on the PC.</p>
+<ul>
+<li>Each drive remembers which folders it backs up.</li>
+<li>Before anything on a drive changes, you see a preview of what will be added, updated, moved and deleted.</li>
+<li>Files a copy would overwrite or delete are kept in that day's archive on the drive first.</li>
+<li>Checksums are recorded, so you can check later that the files on the drive are still good, even on another PC.</li>
+</ul>
+<p>The files on the drive are ordinary files. You can open them in File Explorer on any Windows PC, without this program.</p>
+<div class="note">This is a beta. It has been tested well, but on few PCs. Keep more than one backup.</div>
+</section>
+
+<section id="start">
+<h2>Your first backup</h2>
+<ol>
+<li>In File Explorer, right-click the USB drive, choose <b>Rename</b> and call it <code>OFFLINE-A</code>. The program only ever
+writes to drives named <code>OFFLINE-A</code> to <code>OFFLINE-Z</code>, never to any other drive.</li>
+<li>Plug the drive in. It shows on the <b>Backup</b> tab as new.</li>
+<li>Open the <b>Drives</b> tab and type what the drive is for, for example "Music and pictures".</li>
+<li>Click <span class="btn">Add folder</span> for each folder it should back up, then <span class="btn">Set up this drive</span>.</li>
+<li>Go back to <b>Backup</b> and click <span class="btn">Start copy</span>. The preview shows what will be copied. Click <span class="btn">Copy</span>.</li>
+<li>When it says the drive is safe to unplug, unplug it and put it away.</li>
+</ol>
+<p>Next time, plug the drive in and click <span class="btn">Start copy</span>. Only what changed is copied.</p>
+</section>
+
+<section id="window">
+<h2>Finding your way around</h2>
+<p>The tabs across the top are the parts of the program. Under them are the commands of the tab you are on. A command is grey
+when it can't be used at the moment. Rest the mouse on one to see what it does.</p>
+<table>
+<tr><th>Tab</th><th>What it is for</th></tr>
+<tr><td>Backup</td><td>The drives plugged in, starting and stopping a copy, and the log</td></tr>
+<tr><td>Drives</td><td>What each drive is for, which folders it backs up, its history, and Verify drive</td></tr>
+<tr><td>MD5 check</td><td>Checks files against a checksum list</td></tr>
+<tr><td>Checksum Applet</td><td>Makes a checksum list for any folder</td></tr>
+<tr><td>Settings</td><td>What is the same for every drive</td></tr>
+<tr><td>Help</td><td>This guide, the version and the website</td></tr>
+</table>
+<p>The <b>Show</b> commands switch between the views of a tab, such as <b>Drives plugged in</b> and <b>Log</b>.</p>
+<h3>The tray icon</h3>
+<p>Closing the window keeps the program running in the tray, by the clock. Plugging in an OFFLINE drive opens the window. To end
+the program, right-click the tray icon and choose <b>Exit</b>. Add <code>/tray</code> to a shortcut to start it in the tray
+only.</p>
+<h3>Keyboard</h3>
+<ul><li><kbd>F1</kbd> opens this guide.</li>
+<li><kbd>Tab</kbd> moves into the bar at the top. The arrow keys move along it, and <kbd>Enter</kbd> or <kbd>Space</kbd> uses a
+command.</li></ul>
+</section>
+
+<section id="drives">
+<h2>Setting up and changing a drive</h2>
+<p>Pick the drive at the top of the <b>Drives</b> tab. A drive has to be plugged in to be changed, because it keeps its own
+settings in <code>OFFLINE-BACKUP.ini</code>.</p>
+<ul>
+<li><span class="btn">Add folder</span> picks a folder on this PC. Network folders and other OFFLINE drives can't be used.</li>
+<li><span class="btn">Add folders from Settings</span> adds the folders ticked under Settings &gt; Folders for new drives.</li>
+<li><span class="btn">Edit</span> changes the folder, its name on the drive, and whether changed and deleted files are archived.</li>
+<li><span class="btn">Remove</span> takes the folder off the drive's list. At the next copy, its files on the drive are moved to the day's archive.</li>
+<li><b>Unticking</b> a folder leaves its files on the drive as they are, but stops updating them.</li>
+<li><span class="btn">Save</span> writes the changes to the drive, and <span class="btn">Undo changes</span> goes back to what was saved.</li>
+</ul>
+<p><span class="btn">History</span> lists the copies made to the drive, newest first.</p>
+<h3>Where the files go</h3>
+<p>Each folder is kept under the letter of the drive it came from:</p>
+<table><tr><th>On the PC</th><th>On the OFFLINE drive</th></tr>
+<tr><td><code>D:\Music</code></td><td><code>D-mirror\Music</code></td></tr>
+<tr><td><code>C:\Users\you\Documents</code></td><td><code>C-mirror\Documents</code></td></tr></table>
+<div class="note">Use more than one drive if you can, for example <code>OFFLINE-A</code> and <code>OFFLINE-B</code>, and keep one
+somewhere else. Each has its own list of folders.</div>
+</section>
+
+<section id="copy">
+<h2>Copying</h2>
+<p><span class="btn">Start copy</span> copies to every drive in the list that has been set up, one after another. The bars show the file being copied
+and the whole run. <span class="btn">Cancel</span> stops it, and the next copy carries on from there.</p>
+<p>Don't unplug the drive until the program says it is safe.</p>
+<h3>If a folder is missing</h3>
+<p>If a folder on the list isn't on the PC any more, the program asks. You can skip it and copy the rest, or stop. Its files on
+the drive are left alone.</p>
+</section>
+
+<section id="preview">
+<h2>The preview</h2>
+<p>Before anything on the drive changes, a preview opens in the window. It lists the files to add, update, move and delete, with
+counts and sizes. Click a line to see its files.</p>
+<ul><li><span class="btn">Copy</span> goes ahead.</li><li><span class="btn">Cancel</span> (or <kbd>Esc</kbd>) leaves the drive untouched.</li></ul>
+<p>The other tabs can't be used until you choose one of the two.</p>
+<div class="warn"><b>A red warning</b> means an unusual number of files would change or be deleted. If you didn't expect that,
+click <span class="btn">Cancel</span> and look at the folder on the PC first. It can be a sign of ransomware or of files deleted by mistake.</div>
+<p>A file you moved or renamed on the PC is moved on the drive too, instead of being copied again.</p>
+<p>With <b>Show this preview before every copy</b> switched off, it only shows when files would be deleted or moved.</p>
+</section>
+
+<section id="archive">
+<h2>The archive: older versions of files</h2>
+<p>A file that a copy would overwrite or delete is first moved to the day's archive on the drive. The folder's name is the date,
+as month, day and year:</p>
+<p><code>ARCHIVE\112326\C-mirror\Documents\letter.docx</code> is the letter as it was before the copy of 23 November 2026.</p>
+<ul><li>All copies on one day share one folder.</li>
+<li>Archives are removed after 90 days, or sooner when the drive gets full. Both can be changed under Settings &gt; Safety and
+archive.</li>
+<li>The archive can be switched off for a folder with <span class="btn">Edit</span> on the Drives tab. Then a file that was damaged or deleted on the
+PC can't be got back from this drive after the next copy.</li></ul>
+</section>
+
+<section id="restore">
+<h2>Getting files back</h2>
+<p>The program has no Restore command yet. Use File Explorer:</p>
+<ol><li>Plug the drive in, but don't start a copy.</li>
+<li>For the newest version, open the folder ending in <code>-mirror</code>, for example <code>C-mirror\Documents</code>.</li>
+<li>For an older version or a deleted file, look in <code>ARCHIVE</code>, in the folder of the day it was replaced.</li>
+<li>Copy the file back to the PC.</li></ol>
+<div class="warn">If the PC may have ransomware, don't plug the drive into it. Use a clean PC.</div>
+</section>
+
+<section id="verify">
+<h2>Verify drive</h2>
+<p><span class="btn">Verify drive</span> on the Drives tab reads every file back from the drive and compares it with the checksum recorded when it was
+copied. It doesn't need the original folders, so it works on any PC. Progress shows on the Backup tab.</p>
+<ul><li><b>OK</b>: the file is as it was when it was copied.</li>
+<li><b>Bad</b>: the file has changed or can't be read properly. It is listed in the log, and the next copy replaces it from the
+PC.</li>
+<li><b>No checksum yet</b>: one is recorded now and checked from the next Verify on.</li></ul>
+<p>A bad file can mean the drive is wearing out. If you see more than one, replace the drive.</p>
+</section>
+
+<section id="md5">
+<h2>MD5 check</h2>
+<p>Checks the files named in a checksum list. Every backed-up folder has an <code>.md5</code> list next to it on the drive, and
+lists made by ExactFile, md5sum and similar programs work too, as do <code>.sha1</code>, <code>.sha256</code>,
+<code>.sfv</code> and others. Nothing is changed.</p>
+<ol><li>Click <span class="btn">Open MD5 file</span> and choose the list.</li>
+<li>The files are read. <span class="btn">Cancel</span> on the Backup tab stops it.</li>
+<li><b>Summary</b> shows how many match, are bad, are missing or can't be read. <b>Files</b> shows which ones.</li></ol>
+<p><span class="btn">Check again</span> checks the same list once more. <span class="btn">Copy report</span> and <span class="btn">Save report</span> give the result as text.</p>
+</section>
+
+<section id="applet">
+<h2>Checksum Applet</h2>
+<p>Makes a checksum list for any folder, not only backups, so the files can be checked later.</p>
+<ol><li>Click <span class="btn">Choose folder</span>.</li>
+<li>To leave files out, select them in the list and click <span class="btn">Leave out of the list</span>.</li>
+<li>Pick the checksum and the list format. MD5 with <b>hash *name</b> is a good choice if you aren't sure. For Linux, pick md5sum
+or sha1sum.</li>
+<li>Click <span class="btn">Make checksums</span>. The list is saved in the folder you chose.</li></ol>
+<p>Tick <b>Also make a checksum program</b> to put a small <code>checksum.exe</code> next to the list. It checks the files on any
+Windows PC with nothing installed. Double-click it and it says whether every file is OK.</p>
+<p><span class="btn">Check the list</span> checks the new list straight away.</p>
+</section>
+
+<section id="veracrypt">
+<h2>Encrypted drives (VeraCrypt)</h2>
+<p>A drive that gets lost or stolen can be read by anyone, unless it is encrypted. Offline Backup works with drives encrypted by
+<b>VeraCrypt</b>, a free separate program. Offline Backup never asks for the password and never sees it.</p>
+<h3>Once</h3>
+<ol><li>Encrypt the USB drive in VeraCrypt with <b>Create Volume</b>, with NTFS as the file system. This erases what is on it.</li>
+<li>Mount it in VeraCrypt, name the mounted drive <code>OFFLINE-A</code>, and set it up like any other drive.</li>
+<li>In VeraCrypt, use <b>Tools &gt; Backup Volume Header</b> and keep that file somewhere other than on the drive.</li></ol>
+<h3>Each time</h3>
+<ol><li>Plug the drive in and mount it in VeraCrypt.</li><li>Click <span class="btn">Start copy</span>.</li>
+<li>Click <span class="btn">Dismount</span> when the copy is done, then unplug.</li></ol>
+<p>Settings &gt; Encryption can dismount the drive by itself after a copy that went well.</p>
+<div class="warn"><b>Never click Format</b> if Windows says the encrypted drive needs to be formatted. That erases the backup. Click
+Cancel. And keep the password safe: without it nobody can read the backup, including you.</div>
+</section>
+
+<section id="settings">
+<h2>Settings</h2>
+<table><tr><th>View</th><th>What is in it</th></tr>
+<tr><td>Folders for new drives</td><td>Folders offered with <b>Add folders from Settings</b> when you set up a drive</td></tr>
+<tr><td>Excluded folders</td><td>Folders never copied. <b>Add folder</b> excludes one folder, and <b>Add name</b> excludes every folder with
+that name, such as <code>Temp</code></td></tr>
+<tr><td>Safety and archive</td><td>When to show the red warning, how long to keep archives, the preview, and recording checksums</td></tr>
+<tr><td>Encryption</td><td>Dismounting VeraCrypt drives after a good copy</td></tr>
+<tr><td>Log file</td><td>Where each copy is written down, and where the settings are kept</td></tr></table>
+<p>Changes wait until you click <span class="btn">Save</span>. Changing Folders for new drives doesn't change drives that are already set up.</p>
+<p>The settings are in <code>OfflineBackup.ini</code> next to the program, or in <code>%APPDATA%\OfflineBackup</code> if its folder
+can't be written to.</p>
+</section>
+
+<section id="trouble">
+<h2>If something goes wrong</h2>
+<table><tr><th>What you see</th><th>What to do</th></tr>
+<tr><td>The drive isn't in the list</td><td>Check its name in File Explorer. It has to be <code>OFFLINE-</code> and one letter. A VeraCrypt drive has to be
+mounted first.</td></tr>
+<tr><td>Start copy is grey</td><td>No drive that has been set up is plugged in, or a copy or check is running.</td></tr>
+<tr><td>Nothing on Drives or Settings can be changed</td><td>A copy or check is running. Wait for it, or cancel it.</td></tr>
+<tr><td>Some files failed</td><td>They were probably open in another program. Close it and copy again. The log says which files.</td></tr>
+<tr><td>The drive is full</td><td>Lower the number of days archives are kept, take a folder off the drive, or use a bigger drive.</td></tr>
+<tr><td>VeraCrypt won't dismount</td><td>Something still has a file open on the drive, often a File Explorer window. Close it and try again.</td></tr>
+<tr><td>Windows warns about the program</td><td>Windows doesn't know it yet. Click <b>More info</b>, then <b>Run anyway</b>, if you got it from www.level103.com or
+its GitHub page.</td></tr>
+<tr><td>It won't exit</td><td>A preview or folder page is open. Choose OK, Copy or Cancel on it first.</td></tr></table>
+<p>The <b>Log</b> view on the Backup tab says what happened, step by step.</p>
+</section>
+
+<section id="limits">
+<h2>What it does not do</h2>
+<ul><li>It doesn't run on a schedule. The drives are meant to be unplugged.</li>
+<li>It has no Restore command yet.</li>
+<li>It doesn't copy from network folders.</li>
+<li>It doesn't encrypt anything itself. Use VeraCrypt for that.</li>
+<li>It doesn't back up Windows itself or installed programs, only the folders you choose.</li></ul>
+</section>
+
+<section id="about">
+<h2>About</h2>
+<p>Offline Backup 0.13, by Brian Hoffman. Free software under the MIT License.</p>
+<p><a href="https://www.level103.com">www.level103.com</a> &middot;
+<a href="https://github.com/bhoffman49/offline-backup">Source code on GitHub</a></p>
+</section>
+
+<p class="empty" id="none">Nothing in this help matches your search.</p>
+</main>
+</div>
+<script>
+(function () {
+  var sections = Array.prototype.slice.call(document.querySelectorAll('main section'));
+  var toc = document.getElementById('toc');
+  sections.forEach(function (s) {
+    var a = document.createElement('a');
+    a.href = '#' + s.id;
+    a.textContent = s.querySelector('h2').textContent;
+    toc.appendChild(a);
+  });
+  var links = Array.prototype.slice.call(toc.querySelectorAll('a'));
+
+  // highlight the section being read
+  function spy() {
+    var cur = sections[0];
+    sections.forEach(function (s) {
+      if (!s.classList.contains('hide') && s.getBoundingClientRect().top < 120) cur = s;
+    });
+    links.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + cur.id); });
+  }
+  window.addEventListener('scroll', spy, { passive: true });
+  spy();
+
+  // search: hide sections that do not contain every word, mark the words in the rest
+  var originals = sections.map(function (s) { return s.innerHTML; });
+  var box = document.getElementById('q');
+  function esc(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function markText(node, re) {
+    if (node.nodeType === 3) {
+      var m = node.nodeValue.match(re);
+      if (!m) return;
+      var span = document.createElement('span');
+      span.innerHTML = node.nodeValue.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(re, '<mark>$1</mark>');
+      node.parentNode.replaceChild(span, node);
+    } else if (node.nodeType === 1 && node.tagName !== 'MARK') {
+      Array.prototype.slice.call(node.childNodes).forEach(function (c) { markText(c, re); });
+    }
+  }
+  box.addEventListener('input', function () {
+    var words = box.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var shown = 0;
+    sections.forEach(function (s, i) {
+      s.innerHTML = originals[i];
+      var text = s.textContent.toLowerCase();
+      var hit = words.every(function (w) { return text.indexOf(w) >= 0; });
+      s.classList.toggle('hide', !hit);
+      links[i].style.display = hit ? '' : 'none';
+      if (hit) {
+        shown++;
+        if (words.length) markText(s, new RegExp('(' + words.map(esc).join('|') + ')', 'gi'));
+      }
+    });
+    document.getElementById('none').style.display = shown ? 'none' : 'block';
+    spy();
+  });
+})();
+</script>
+</body>
+</html>

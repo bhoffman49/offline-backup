@@ -355,7 +355,7 @@ function ArchiveFolderName(When: TDateTime): string;
 function IsArchiveName(const S: string; out When: TDateTime): Boolean;
 const
   MaxReading = 8;                // TCopyProgress.Reading holds at most this many files
-  AppVersion = '0.12.0';         // shown in the window title; make-release.cmd reads it from this line
+  AppVersion = '0.13.0';         // shown in the window title; make-release.cmd reads it from this line
 
 function DefaultSettings: TBackupSettings;
 // settings file: OfflineBackup.ini next to the exe (each edition has its own), or in %APPDATA%\OfflineBackup\

@@ -3,7 +3,7 @@ object FormPreview: TFormPreview
   Height = 600
   Top = 100
   Width = 860
-  Caption = 'Offline Backup - Preview'
+  Caption = 'Check this copy before it starts'
   ClientHeight = 600
   ClientWidth = 860
   Constraints.MinHeight = 480

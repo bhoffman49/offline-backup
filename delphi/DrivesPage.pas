@@ -74,6 +74,8 @@ type
     // the drives plugged in now; the drive shown stays (with any unsaved edits) if it is still there
     procedure SetDrives(const Drives: TOfflineDriveArray; const Settings: TBackupSettings);
     procedure SetBusy(Busy: Boolean);
+    // the folder buttons are shown in the ribbon: only the note under the list stays
+    procedure ButtonsToRibbon;
     function Modified: Boolean;
     // unsaved edits: save them, drop them, or stay. True = go on.
     function AskToSave: Boolean;
@@ -129,6 +131,16 @@ procedure TFrameDrives.SetBusy(Busy: Boolean);
 begin
   FBusy := Busy;
   UpdateButtons;
+end;
+
+procedure TFrameDrives.ButtonsToRibbon;
+begin
+  PanelFolderButtons.Height := PanelFolderButtons.Height - LabelFolderNote.Top + ButtonAddFolder.Top;
+  LabelFolderNote.Top := ButtonAddFolder.Top;
+  ButtonAddFolder.Parent := PanelActions;
+  ButtonEditFolder.Parent := PanelActions;
+  ButtonRemoveFolder.Parent := PanelActions;
+  ButtonStarting.Parent := PanelActions;
 end;
 
 function TFrameDrives.DriveTag: string;
@@ -218,7 +230,7 @@ begin
   if Length(FRemoved) > 0 then
     LabelFolderNote.Caption := IntToStr(Length(FRemoved)) + ' folder(s) taken off the list - archived at the next copy.'
   else
-    LabelFolderNote.Caption := 'Unticked: left on the drive as it is. Remove: taken off the drive. Edit...: archive on ' +
+    LabelFolderNote.Caption := 'Unticked: left on the drive as it is. Remove: taken off the drive. Edit: archive on ' +
       'or off.';
   UpdateButtons;
 end;

@@ -9,16 +9,17 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, Dialogs, StdCtrls, ExtCtrls, ComCtrls, Menus, InterfaceBase, LMessages,
-  OfflineEngine, DriveWatcher, SideBar, SettingsPage, DrivesPage, PreviewForm, CheckPage, ChecksumsPage, AboutBox,
+  OfflineEngine, DriveWatcher, Ribbon, SettingsPage, DrivesPage, PreviewForm, CheckPage, ChecksumsPage, HelpPage,
   ReadingPanel;
 
 const
-  // the areas of the sidebar, in its order
+  // the tabs of the ribbon, in its order
   AREA_BACKUP = 0;
   AREA_DRIVES = 1;
   AREA_CHECK = 2;
-  AREA_SETTINGS = 3;
-  AREA_CHECKSUMS = 4;               // Restore comes later; it will go before this
+  AREA_CHECKSUMS = 3;
+  AREA_SETTINGS = 4;
+  AREA_HELP = 5;
 
 type
 
@@ -84,15 +85,20 @@ type
     FRunAllStopped: Boolean;          // every drive stopped by the user (Cancel in the preview): no popup
     FThread: TOfflineCopyThread;
     FQuitting: Boolean;
-    FSide: TSideBar;
+    FRibbon: TRibbon;
+    FHelpPage: THelpPage;
     FReading: TReadingPanel;          // the files being read now, under the drive list
     FDrivesPage: TFrameDrives;
     FCheckPage: TFrameCheck;
     FChecksumsPage: TFrameChecksums;
     FSettingsPage: TFrameSettings;
     FReadyHint: string;               // what the status bar says while nothing else has happened
-    procedure SideChanging(Sender: TObject; NewIndex: Integer; var Allow: Boolean);
-    procedure SideChange(Sender: TObject);
+    procedure BuildRibbon;
+    procedure RibbonChanging(Sender: TObject; NewIndex: Integer; var Allow: Boolean);
+    procedure RibbonChange(Sender: TObject);
+    procedure GuideClick(Sender: TObject);
+    procedure WebsiteClick(Sender: TObject);
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure DrivesVerify(const Drive: TOfflineDrive);
     procedure DrivesPageChanged(Sender: TObject);
     procedure ShowProgressTab;
@@ -149,7 +155,11 @@ end;
 
 procedure TFormMain.WMSysCommand(var Msg: TLMSysCommand);
 begin
-  if (Msg.CmdType and $FFF0) = SC_ABOUTBOX then ShowAboutBox(Self)
+  if (Msg.CmdType and $FFF0) = SC_ABOUTBOX then
+  begin
+    ShowWindow;
+    FRibbon.ItemIndex := AREA_HELP;
+  end
   else inherited;
 end;
 
@@ -160,23 +170,13 @@ begin
   TrayIcon.Hint := 'Offline Backup';
   TrayIcon.Visible := True;
   Caption := 'Offline Backup ' + AppVersion;
+  ClientWidth := MulDiv(940, PixelsPerInch, 96);
+  ClientHeight := MulDiv(640, PixelsPerInch, 96);
   // the files an MD5 check, Verify or recording checksums is reading, between the drive list and the progress pane
   FReading := TReadingPanel.Create(Self);
   FReading.Parent := TabDrivesIn;
   FReading.Above := SplitterProgress;
   FReading.Align := alBottom;
-  FSide := TSideBar.Create(Self);
-  FSide.Parent := Self;
-  FSide.Align := alLeft;
-  FSide.Width := FSide.PreferredWidth;
-  FSide.AddItem('Backup', 'backup');
-  FSide.AddItem('Drives', 'drives');
-  FSide.AddItem('MD5 check', 'check');
-  FSide.AddItem('Settings', 'settings');
-  FSide.AddItem('Checksum|Applet', 'checksums');
-  FSide.ItemIndex := AREA_BACKUP;
-  FSide.OnChanging := SideChanging;
-  FSide.OnChange := SideChange;
   FDrivesPage := TFrameDrives.Create(Self);
   FDrivesPage.Visible := False;
   FDrivesPage.Parent := Self;
@@ -200,6 +200,8 @@ begin
   FSettingsPage.Align := alClient;
   FSettingsPage.Load(FSettings);
   FSettingsPage.OnSave := SettingsSaved;
+  FHelpPage := THelpPage.CreateIn(Self);
+  BuildRibbon;
   Application.OnQueryEndSession := QueryEndSession;
   FWatcher := TDriveWatcher.Create;
   FWatcher.OnChange := DrivesChanged;
@@ -210,6 +212,126 @@ begin
     AddLog('the app''s own folder can''t be written to, so settings are kept in ' + SettingsFileName);
   if FileExists(SettingsFileName) then AddLog('settings: ' + SettingsFileName)
   else AddLog('settings: defaults (saved to ' + SettingsFileName + ' when changed)');
+end;
+
+{ The tabs and commands at the top; each command clicks a button of its page (common\Ribbon.pas) }
+procedure TFormMain.BuildRibbon;
+begin
+  FRibbon := TRibbon.Create(Self);
+  FRibbon.Parent := Self;
+  FRibbon.Align := alTop;
+  FRibbon.Height := FRibbon.PreferredHeight;
+
+  FRibbon.AddTab('Backup');
+  FRibbon.AddGroup('Copy');
+  FRibbon.AddBig(ButtonStart, 'backup', $E896, 'Copy to every drive in the list that has been set up');
+  FRibbon.AddBig(ButtonCancel, '', $E711, 'Stop the copy or check that is running');
+  FRibbon.AddBig(ButtonDismount, '', $E88E, 'Dismount in VeraCrypt, so the drive can be unplugged');
+  FRibbon.AddGroup('Show');
+  FRibbon.AddSheet(PageBackup, TabDrivesIn, $EDA2, 'The drives plugged in, and how far the copy is');
+  FRibbon.AddSheet(PageBackup, TabLog, $E7C3, 'What has happened since the program was started');
+
+  FRibbon.AddTab('Drives');
+  FRibbon.AddGroup('This drive');
+  FRibbon.AddBig(FDrivesPage.ButtonApply, 'drives', $E74E, 'Write the folders and the description to the drive');
+  FRibbon.AddSmall(FDrivesPage.ButtonUndo, $E7A7, 'Go back to what is saved on the drive');
+  FRibbon.AddSmall(FDrivesPage.ButtonVerify, $E73E, 'Read every file on the drive and compare its checksum');
+  FRibbon.AddGroup('Folders');
+  FRibbon.AddSmall(FDrivesPage.ButtonAddFolder, $E8F4, 'Back up one more folder to this drive');
+  FRibbon.AddSmall(FDrivesPage.ButtonEditFolder, $E70F, 'Change the folder, its name on the drive or its archive');
+  FRibbon.AddSmall(FDrivesPage.ButtonRemoveFolder, $E74D, 'Take the folder off this drive');
+  FRibbon.AddSmall(FDrivesPage.ButtonStarting, $E713, 'Add the folders listed under Settings');
+  FRibbon.GroupOnlyWith(FDrivesPage.PageDrive, FDrivesPage.TabFolders);
+  FRibbon.AddGroup('Show');
+  FRibbon.AddSheet(FDrivesPage.PageDrive, FDrivesPage.TabFolders, $F12B, 'The folders this drive backs up');
+  FRibbon.AddSheet(FDrivesPage.PageDrive, FDrivesPage.TabHistory, $E81C, 'The copies made to this drive');
+
+  FRibbon.AddTab('MD5 check');
+  FRibbon.AddGroup('Check');
+  FRibbon.AddBig(FCheckPage.ButtonOpen, 'check', $E8E5, 'Choose a checksum list and check the files in it');
+  FRibbon.AddSmall(FCheckPage.ButtonAgain, $E72C, 'Check the same list once more');
+  FRibbon.AddGroup('Report');
+  FRibbon.AddSmall(FCheckPage.ButtonCopyReport, $E8C8, 'Copy the result as text');
+  FRibbon.AddSmall(FCheckPage.ButtonSaveReport, $E792, 'Save the result to a text file');
+  FRibbon.AddGroup('Show');
+  FRibbon.AddSheet(FCheckPage.PageCheck, FCheckPage.TabSummary, $E8FD, 'How many files match');
+  FRibbon.AddSheet(FCheckPage.PageCheck, FCheckPage.TabFiles, $E7C3, 'The files, one by one');
+
+  FRibbon.AddTab('Checksum Applet');
+  FRibbon.AddGroup('Make a list');
+  FRibbon.AddBig(FChecksumsPage.ButtonFolder, '', $F12B, 'The folder whose files get a checksum list');
+  FRibbon.AddBig(FChecksumsPage.ButtonMake, 'checksums', $E710, 'Read the files and write the list');
+  FRibbon.AddBig(FChecksumsPage.ButtonCancel, '', $E711, 'Stop making the list');
+  FRibbon.AddGroup('Files');
+  FRibbon.AddSmall(FChecksumsPage.ButtonCheckList, $E73E, 'Check the files against the list just made');
+  FRibbon.AddSmall(FChecksumsPage.ButtonShow, $E838, 'Open the folder in File Explorer');
+  FRibbon.AddSmall(FChecksumsPage.ButtonLeaveOut, $E738, 'Leave the selected files out of the list');
+
+  FRibbon.AddTab('Settings');
+  FRibbon.AddGroup('Settings');
+  FRibbon.AddBig(FSettingsPage.ButtonSave, 'settings', $E74E, 'Save the settings');
+  FRibbon.AddSmall(FSettingsPage.ButtonUndo, $E7A7, 'Go back to the saved settings');
+  FRibbon.AddGroup('Show');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabSources, $F12B, 'Folders offered to every new drive');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabExclude, $E71C, 'Folders that are never copied');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabSafety, $E7BA, 'When to ask first, and what to keep');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabEncryption, $E72E, 'VeraCrypt drives');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabLogFile, $E7C3, 'Where each copy is written down');
+  FRibbon.AddGroup('Folders');
+  FRibbon.AddSmall(FSettingsPage.ButtonAdd, $E8F4, 'Add a folder');
+  FRibbon.AddSmall(FSettingsPage.ButtonEdit, $E70F, 'Change the folder or its name on the drive');
+  FRibbon.AddSmall(FSettingsPage.ButtonRemove, $E74D, 'Take the folder off the list');
+  FRibbon.GroupOnlyWith(FSettingsPage.PageSettings, FSettingsPage.TabSources);
+  FRibbon.AddGroup('Excluded folders');
+  FRibbon.AddSmall(FSettingsPage.ButtonExcludeFolder, $E8F4, 'Never copy this one folder');
+  FRibbon.AddSmall(FSettingsPage.ButtonExcludeName, $E8AC, 'Never copy any folder with this name');
+  FRibbon.AddSmall(FSettingsPage.ButtonExcludeRemove, $E74D, 'Take it off the list');
+  FRibbon.GroupOnlyWith(FSettingsPage.PageSettings, FSettingsPage.TabExclude);
+
+  FRibbon.AddTab('Help');
+  FRibbon.AddGroup('Help');
+  FRibbon.AddEvent(True, 'User guide', $E897, GuideClick, 'Open the user guide in your web browser (F1)');
+  FRibbon.AddEvent(True, 'Website', $E774, WebsiteClick, 'www.level103.com');
+
+  // the buttons are in the ribbon now, so their own places in the pages go
+  DressPage(PanelBackupActions, PageBackup);
+  DressPage(FDrivesPage.PanelActions, FDrivesPage.PageDrive);
+  FDrivesPage.ButtonsToRibbon;
+  DressPage(FCheckPage.PanelActions, FCheckPage.PageCheck);
+  DressPage(FChecksumsPage.PanelActions, nil);
+  FChecksumsPage.ButtonLeaveOut.Parent := FChecksumsPage.PanelActions;
+  DressPage(FSettingsPage.PanelActions, FSettingsPage.PageSettings);
+  FSettingsPage.PanelSourceButtons.Visible := False;
+  FSettingsPage.PanelExcludeButtons.Visible := False;
+
+  WhiteArea(PanelBackup);
+  WhiteArea(FDrivesPage);
+  WhiteArea(FCheckPage);
+  WhiteArea(FChecksumsPage);
+  WhiteArea(FSettingsPage);
+
+  FRibbon.OnChanging := RibbonChanging;
+  FRibbon.OnChange := RibbonChange;
+  FRibbon.ItemIndex := AREA_BACKUP;
+  KeyPreview := True;
+  OnKeyDown := FormKeyDown;
+end;
+
+procedure TFormMain.GuideClick(Sender: TObject);
+begin
+  OpenUserGuide(Handle);
+end;
+
+procedure TFormMain.WebsiteClick(Sender: TObject);
+begin
+  OpenWebsite(Handle);
+end;
+
+procedure TFormMain.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key <> VK_F1) or (Shift <> []) then Exit;
+  Key := 0;
+  OpenUserGuide(Handle);
 end;
 
 procedure TFormMain.FormDestroy(Sender: TObject);
@@ -278,8 +400,14 @@ begin
   if FChecksumsPage.Running then
   begin
     ShowWindow;
-    FSide.ItemIndex := AREA_CHECKSUMS;
+    FRibbon.ItemIndex := AREA_CHECKSUMS;
     MessageDlg('Checksums are being made. Cancel that first, then exit.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if FRibbon.Locked then
+  begin
+    ShowWindow;
+    MessageDlg('Finish the page that is open first (OK or Cancel), then exit.', mtInformation, [mbOK], 0);
     Exit;
   end;
   if FDrivesPage.Modified or FSettingsPage.Modified then
@@ -292,20 +420,21 @@ begin
 end;
 
 { Leaving an area with unsaved changes: save them, drop them, or stay }
-procedure TFormMain.SideChanging(Sender: TObject; NewIndex: Integer; var Allow: Boolean);
+procedure TFormMain.RibbonChanging(Sender: TObject; NewIndex: Integer; var Allow: Boolean);
 begin
-  if FSide.ItemIndex = AREA_DRIVES then Allow := FDrivesPage.AskToSave
-  else if FSide.ItemIndex = AREA_SETTINGS then Allow := FSettingsPage.AskToSave;
+  if FRibbon.ItemIndex = AREA_DRIVES then Allow := FDrivesPage.AskToSave
+  else if FRibbon.ItemIndex = AREA_SETTINGS then Allow := FSettingsPage.AskToSave;
 end;
 
-{ The sidebar picked another area: show its page }
-procedure TFormMain.SideChange(Sender: TObject);
+{ The ribbon picked another area: show its page }
+procedure TFormMain.RibbonChange(Sender: TObject);
 begin
-  PanelBackup.Visible := FSide.ItemIndex = AREA_BACKUP;
-  FDrivesPage.Visible := FSide.ItemIndex = AREA_DRIVES;
-  FCheckPage.Visible := FSide.ItemIndex = AREA_CHECK;
-  FSettingsPage.Visible := FSide.ItemIndex = AREA_SETTINGS;
-  FChecksumsPage.Visible := FSide.ItemIndex = AREA_CHECKSUMS;
+  PanelBackup.Visible := FRibbon.ItemIndex = AREA_BACKUP;
+  FDrivesPage.Visible := FRibbon.ItemIndex = AREA_DRIVES;
+  FCheckPage.Visible := FRibbon.ItemIndex = AREA_CHECK;
+  FSettingsPage.Visible := FRibbon.ItemIndex = AREA_SETTINGS;
+  FChecksumsPage.Visible := FRibbon.ItemIndex = AREA_CHECKSUMS;
+  FHelpPage.Visible := FRibbon.ItemIndex = AREA_HELP;
 end;
 
 procedure TFormMain.DrivesVerify(const Drive: TOfflineDrive);
@@ -322,7 +451,7 @@ end;
 { A copy, verify or check is starting: show its progress, under the drives plugged in }
 procedure TFormMain.ShowProgressTab;
 begin
-  if FSide.ItemIndex <> AREA_BACKUP then FSide.ItemIndex := AREA_BACKUP;
+  if FRibbon.ItemIndex <> AREA_BACKUP then FRibbon.ItemIndex := AREA_BACKUP;
   PageBackup.ActivePage := TabDrivesIn;
 end;
 
@@ -452,7 +581,7 @@ begin
     // not away from unsaved changes on the Drives or Settings page
     if (FThread = nil) and not FDrivesPage.Modified and not FSettingsPage.Modified then
     begin
-      if FSide.ItemIndex <> AREA_BACKUP then FSide.ItemIndex := AREA_BACKUP;
+      if FRibbon.ItemIndex <> AREA_BACKUP then FRibbon.ItemIndex := AREA_BACKUP;
       PageBackup.ActivePage := TabDrivesIn;
     end;
   end;
@@ -556,7 +685,7 @@ procedure TFormMain.ButtonStartClick(Sender: TObject);
 var
   I: Integer;
 begin
-  if Busy or (Length(FDrives) = 0) then Exit;
+  if Busy or FRibbon.Locked or (Length(FDrives) = 0) then Exit;
   FRunSummary := '';
   FRunProblem := False;
   FRunAllStopped := True;
@@ -640,13 +769,13 @@ end;
 procedure TFormMain.MenuCheckClick(Sender: TObject);
 begin
   ShowWindow;
-  FSide.ItemIndex := AREA_CHECK;
-  if FSide.ItemIndex = AREA_CHECK then FCheckPage.OpenFile;    // not if the Drives page kept its unsaved edits
+  FRibbon.ItemIndex := AREA_CHECK;
+  if (FRibbon.ItemIndex = AREA_CHECK) and not FRibbon.Locked then FCheckPage.OpenFile;    // not if the Drives page kept its unsaved edits
 end;
 
 procedure TFormMain.OpenSettings;
 begin
-  FSide.ItemIndex := AREA_SETTINGS;
+  FRibbon.ItemIndex := AREA_SETTINGS;
 end;
 
 { Save on the Settings page }
@@ -665,7 +794,7 @@ end;
 
 procedure TFormMain.OpenDrives;
 begin
-  FSide.ItemIndex := AREA_DRIVES;
+  FRibbon.ItemIndex := AREA_DRIVES;
 end;
 
 procedure TFormMain.StartVerify(const Drive: TOfflineDrive);
@@ -953,7 +1082,7 @@ begin
     ShowWindow;
     FCheckPage.ShowResult(T.CheckFile, T.Engine.CheckItems, T.CopyResult, T.Engine.CheckAlgo,
       T.Engine.CheckSeconds);
-    FSide.ItemIndex := AREA_CHECK;
+    FRibbon.ItemIndex := AREA_CHECK;
     Exit;
   end;
   if FQuitting then Close else StartNext;

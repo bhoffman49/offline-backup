@@ -10,7 +10,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, Dialogs, StdCtrls,
-  OfflineEngine;
+  OfflineEngine, InWindow;
 
 type
   TFormSource = class(TForm)
@@ -78,7 +78,7 @@ begin
       F.CheckArchive.Visible := False;
       F.ClientHeight := F.ClientHeight - 34;
     end;
-    Result := F.ShowModal = mrOk;
+    Result := ShowInWindow(F, AOwner, False, F.EditPath) = mrOk;
     if Result then
     begin
       Sources[Index].Path := NormalizeSourcePath(F.EditPath.Text);

@@ -1,6 +1,6 @@
 unit PreviewForm;
 
-{ Preview window of the Delphi VCL edition: after the dry run and before anything on the drive changes, shows what
+{ Preview page of the Delphi VCL edition: after the dry run and before anything on the drive changes, shows what
   the copy will add, update and delete, and asks Copy or Cancel. Modelled on ViceVersa's "Preview: Synchronization".
   The Lazarus edition has the same form in ..\lazarus\PreviewForm.pas. }
 
@@ -8,7 +8,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, UITypes, Graphics, Controls, Forms, Dialogs, StdCtrls, ComCtrls,
-  OfflineEngine;
+  OfflineEngine, InWindow;
 
 type
   TFormPreview = class(TForm)
@@ -27,6 +27,9 @@ type
     FItems: TPreviewItems;
     FShown: array of Integer;     // indexes into FItems for the rows of ListFiles
     procedure ShowKind(Row: Integer);
+    procedure PageShown(Sender: TObject);
+  protected
+    procedure Resize; override;
   public
     // True = Copy. Always: the "show before every copy" tick box, in and out
     class function Execute(AOwner: TComponent; const P: TCopyPreview; var Always: Boolean): Boolean;
@@ -90,12 +93,40 @@ begin
     F.ListSummary.ItemIndex := F.ListSummary.Items.Count - 1;
     F.ShowKind(F.ListSummary.Items.Count - 1);
 
+    F.OnShow := F.PageShown;
     F.CheckAlways.Checked := Always;
-    Result := F.ShowModal = mrOk;
+    Result := ShowInWindow(F, AOwner, True, F.ButtonCopy) = mrOk;
     Always := F.CheckAlways.Checked;
   finally
     F.Free;
   end;
+end;
+
+{ The lists get new windows when the form goes into the main window; the file list loses its line count then }
+procedure TFormPreview.PageShown(Sender: TObject);
+begin
+  Resize;
+  ListSummary.ItemIndex := ListSummary.Items.Count - 1;
+  ShowKind(ListSummary.ItemIndex);
+end;
+
+{ The summary starts right under the text when there is no warning. In a low window the summary gives up room, so the file list stays usable }
+procedure TFormPreview.Resize;
+var
+  H, Gap: Integer;
+begin
+  inherited Resize;
+  if (ListFiles = nil) or (ButtonCancel = nil) or (Parent = nil) then Exit;
+  Gap := LabelFiles.Height + 8;
+  if LabelWarning.Caption = '' then ListSummary.Top := LabelWarning.Top + 6
+  else ListSummary.Top := LabelWarning.Top + LabelWarning.Height + 4;
+  H := (CheckAlways.Top - ListSummary.Top - Gap) div 2;
+  if H > MulDiv(180, PixelsPerInch, 96) then H := MulDiv(180, PixelsPerInch, 96);
+  if H < 40 then Exit;
+  ListSummary.Height := H;
+  LabelFiles.Top := ListSummary.Top + H + 6;
+  ListFiles.SetBounds(ListFiles.Left, ListSummary.Top + H + Gap + 2, ListFiles.Width,
+    CheckAlways.Top - ListSummary.Top - H - Gap - 10);
 end;
 
 { Fills the file list with the changes of the summary row Row (its Data is kind + 1, nil for all) }
