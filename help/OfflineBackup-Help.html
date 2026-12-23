@@ -105,6 +105,7 @@ when it can't be used at the moment. Rest the mouse on one to see what it does.<
 <table>
 <tr><th>Tab</th><th>What it is for</th></tr>
 <tr><td>Backup</td><td>The drives plugged in, starting and stopping a copy, and the log</td></tr>
+<tr><td>Restore</td><td>Getting files back from a drive</td></tr>
 <tr><td>Drives</td><td>What each drive is for, which folders it backs up, its history, and Verify drive</td></tr>
 <tr><td>MD5 check</td><td>Checks files against a checksum list</td></tr>
 <tr><td>Checksum Applet</td><td>Makes a checksum list for any folder</td></tr>
@@ -180,11 +181,23 @@ PC can't be got back from this drive after the next copy.</li></ul>
 
 <section id="restore">
 <h2>Getting files back</h2>
-<p>The program has no Restore command yet. Use File Explorer:</p>
-<ol><li>Plug the drive in, but don't start a copy.</li>
-<li>For the newest version, open the folder ending in <code>-mirror</code>, for example <code>C-mirror\Documents</code>.</li>
-<li>For an older version or a deleted file, look in <code>ARCHIVE</code>, in the folder of the day it was replaced.</li>
-<li>Copy the file back to the PC.</li></ol>
+<ol><li>Plug the drive in, but don't start a copy. A copy would first make the drive match the PC as it is now.</li>
+<li>Open the <b>Restore</b> tab and pick the drive.</li>
+<li>Next to <b>Copy from</b>, choose <b>The newest copy</b>, or the archive of a day for an older version or a deleted file. An
+archive has only the files that were replaced or deleted that day, not everything.</li>
+<li>Tick the files and folders you want back. Double-click a folder to look inside. A ticked folder brings everything in it, and
+you can untick single files in it.</li>
+<li>Don't know where a file was? Type part of its name next to <b>Find</b> and press <kbd>Enter</kbd>.</li>
+<li>Choose where the files go: a folder you pick, or back where they came from.</li>
+<li>Click <span class="btn">Restore</span>. A preview shows what is new on the PC and what is there already. Nothing has changed yet.</li></ol>
+<ul><li>Files that are on the PC in another version are left as they are, unless you tick <b>Replace the files that are on the PC in
+another version</b>. The preview says whether the one on the PC is newer or older. A replaced file is gone for good, so if you are
+not sure, restore to another folder and compare.</li>
+<li>Each file is checked against the checksum recorded when it was backed up, and one that doesn't match is not restored. Files from
+an archive have no checksum to compare with.</li>
+<li>Restoring never changes anything on the OFFLINE drive.</li></ul>
+<p>On a PC without this program, use File Explorer. The newest copy is in the folders ending in <code>-mirror</code>, for example
+<code>C-mirror\Documents</code>, and older versions are in <code>ARCHIVE</code>, in the folder of the day they were replaced.</p>
 <div class="warn">If the PC may have ransomware, don't plug the drive into it. Use a clean PC.</div>
 </section>
 
@@ -272,7 +285,6 @@ its GitHub page.</td></tr>
 <section id="limits">
 <h2>What it does not do</h2>
 <ul><li>It doesn't run on a schedule. The drives are meant to be unplugged.</li>
-<li>It has no Restore command yet.</li>
 <li>It doesn't copy from network folders.</li>
 <li>It doesn't encrypt anything itself. Use VeraCrypt for that.</li>
 <li>It doesn't back up Windows itself or installed programs, only the folders you choose.</li></ul>
@@ -280,7 +292,7 @@ its GitHub page.</td></tr>
 
 <section id="about">
 <h2>About</h2>
-<p>Offline Backup 0.13, by Brian Hoffman. Free software under the MIT License.</p>
+<p>Offline Backup 0.14, by Brian Hoffman. Free software under the MIT License.</p>
 <p><a href="https://www.level103.com">www.level103.com</a> &middot;
 <a href="https://github.com/bhoffman49/offline-backup">Source code on GitHub</a></p>
 </section>

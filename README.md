@@ -6,11 +6,11 @@ them. Each drive knows which folders it backs up. Before anything changes on a d
 that would be overwritten or deleted are kept in the day's archive (`ARCHIVE\MMDDYY`) first; moved files are moved on the drive instead
 of copied again; and CRC32 / MD5 checksums let you verify a drive at any time, even on another PC.
 
-Version **0.13.0** - public beta. MIT licensed (see `LICENSE`). See `CHANGELOG.md`.
+Version **0.14.0** - public beta. MIT licensed (see `LICENSE`). See `CHANGELOG.md`.
 
 ## Download and install
 
-1. Download `OfflineBackup-0.13.0-win64.zip` from the Releases page and unzip it to a folder you can write to
+1. Download `OfflineBackup-0.14.0-win64.zip` from the Releases page and unzip it to a folder you can write to
    (for example `Documents\OfflineBackup`).
 2. Start `OfflineBackup.exe` - its window opens, and it stays in the tray when you close the window.
    Windows may warn that the program is unknown (it is not code-signed): **More info** > **Run anyway**.
@@ -67,6 +67,11 @@ and the safety check, then the old files are archived, robocopy mirrors each fol
 archives older than the days set in Settings are removed (sooner if the drive gets full), and `LAST-COPY.txt` and the drive's history are written. The log goes to `offline-copy.log`
 next to the settings unless you choose another file.
 
+**Restore** gets files back: from the newest copy or from a day's archive, to where they came from or to another
+folder. You tick files and folders, or find them by name, and see a preview first. Files that are on the PC in another
+version are left alone unless you say otherwise. Each file is written under a temporary name, checked against its recorded
+CRC32 and only then put in place (archived files have no recorded checksum). Nothing is written to the OFFLINE drive.
+
 It comes in two editions built from one shared engine:
 
 | Edition | Folder | Toolchain | Notes |
@@ -88,6 +93,8 @@ common\
   Ribbon.pas           the main window's tabs and commands (drawn the same in VCL and LCL). A command stands in for a
                        button of its page: it shows that button's text and state, and a click clicks the button
   InWindow.pas         shows a form (the preview, a backup folder) as a page inside the main window
+  RestoreEngine.inc    restoring files: restore points, ticks, search, preview, copy and check (part of OfflineEngine)
+  RestorePage.pas      the Restore tab (built in code, the same in VCL and LCL)
   HelpPage.pas         the Help tab, and opening the user guide the exe carries (help\OfflineBackup-Help.html)
   Hashes.pas           15 hash algorithms (MD5, SHA1/256/384/512, CRC32, RIPEMD, Tiger, ...) for the Checksums
                        area and the MD5 check of other lists (from the Checksum Applet Creator)
@@ -97,7 +104,7 @@ common\
                        share the files out (Windows API only, so the checksum program uses it too)
   ReadingPanel.pas     the files being read right now, under the drive list (drawn the same in VCL and LCL)
   OfflineBackup.ico    app + tray icon (made by tools\make-icon.py)
-  icons\               the large command icons (made by tools\make-sidebar-icons.py) and checksum-program.ico
+  icons\               the commands' icons (made by tools\make-command-icons.py) and checksum-program.ico
 help\                  OfflineBackup-Help.html - the user guide, built into the exe
 stub\                  CheckStub.dpr - the small checksum program the Checksum Applet area writes (plain Win32, no
                        VCL/LCL); each build.cmd builds it first and the exe keeps it as a resource
@@ -108,7 +115,7 @@ delphi\                VCL edition: OfflineBackup.dpr, .rc + manifest, build.cmd
 lazarus\               LCL edition: OfflineBackup.lpi/.lpr, build.cmd, the same forms and pages (.pas/.lfm)
 tests\                 EngineTest.dpr - runs the engine against throw-away folders; run-tests.cmd
                        builds and runs it with both compilers
-tools\                 make-icon.py, make-sidebar-icons.py, screenshot.ps1, release-readme.txt (the README.txt in
+tools\                 make-icon.py, make-command-icons.py, screenshot.ps1, release-readme.txt (the README.txt in
                        the zip)
 docs\screenshots\      the README's screenshots (taken with tools\screenshot.ps1 from a demo copy)
 make-release.cmd       tests + both builds + the download zip in dist\
@@ -365,8 +372,6 @@ Cancel; the backup is reached through the letter VeraCrypt mounts.
 
 ## Not done yet
 
-- browse a drive's backups and archives, and restore files (for now: File Explorer - the files on the
-  drive are plain copies)
 - start with Windows (for now: a shortcut in the Startup folder, `shell:startup`)
 - code signing (Windows warns about unsigned programs)
 

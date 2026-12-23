@@ -25,13 +25,18 @@ type
     procedure ListFilesData(Sender: TObject; Item: TListItem);
   private
     FItems: TPreviewItems;
+    FRestore: Boolean;            // files going to the PC, not a copy to the drive
+    FNew: Integer;                // a restore: files that are not on the PC
     FShown: array of Integer;     // indexes into FItems for the rows of ListFiles
     procedure ShowKind(Row: Integer);
     procedure PageShown(Sender: TObject);
+    procedure ReplaceClick(Sender: TObject);
+    procedure DressForRestore(const P: TCopyPreview);
   protected
     procedure Resize; override;
   public
-    // True = Copy. Always: the "show before every copy" tick box, in and out
+    // True = Copy (or Restore). Always: the "show before every copy" tick box, in and out; for a restore it is
+    // the "replace the files that differ" one
     class function Execute(AOwner: TComponent; const P: TCopyPreview; var Always: Boolean): Boolean;
   end;
 
@@ -41,7 +46,7 @@ implementation
 
 const
   KindShort: array[TPreviewKind] of string = ('add', 'update', 'move', 'delete', 'add folder', 'delete folder',
-    'take off');
+    'take off', 'same');
 
 class function TFormPreview.Execute(AOwner: TComponent; const P: TCopyPreview; var Always: Boolean): Boolean;
 var
@@ -77,16 +82,19 @@ begin
     // one row per kind (the "take off" row only when there is one), then "All changes"
     for K := Low(TPreviewKind) to High(TPreviewKind) do
     begin
-      if (K = pkFolderRemove) and (Count[K] = 0) then Continue;
+      if (K in [pkFolderRemove, pkSame]) and (Count[K] = 0) then Continue;
+      if P.Restore and not (K in [pkAdd, pkUpdate, pkSame]) then Continue;
       Item := F.ListSummary.Items.Add;
-      Item.Caption := PreviewKindText(K);
+      if P.Restore and (K = pkAdd) then Item.Caption := 'New on the PC'
+      else if P.Restore and (K = pkUpdate) then Item.Caption := 'Already there, in another version'
+      else Item.Caption := PreviewKindText(K);
       Item.SubItems.Add(FormatFloat('#,##0', Count[K]));
       if K in [pkDirAdd, pkDirDelete, pkFolderRemove] then Item.SubItems.Add('-')
       else Item.SubItems.Add(FormatSize(Bytes[K]));
       Item.Data := Pointer(Ord(K) + 1);
     end;
     Item := F.ListSummary.Items.Add;
-    Item.Caption := 'All changes';
+    if P.Restore then Item.Caption := 'All files' else Item.Caption := 'All changes';
     Item.SubItems.Add(FormatFloat('#,##0', Length(P.Items)));
     Item.SubItems.Add('');
     Item.Data := nil;
@@ -95,11 +103,47 @@ begin
 
     F.OnShow := F.PageShown;
     F.CheckAlways.Checked := Always;
+    F.FNew := Count[pkAdd];
+    if P.Restore then F.DressForRestore(P);
     Result := ShowInWindow(F, AOwner, True, F.ButtonCopy) = mrOk;
     Always := F.CheckAlways.Checked;
   finally
     F.Free;
   end;
+end;
+
+{ The same page for a restore: other words, and the tick says whether files on the PC may be replaced }
+procedure TFormPreview.DressForRestore(const P: TCopyPreview);
+var
+  I, Other: Integer;
+begin
+  FRestore := True;
+  Other := 0;
+  for I := 0 to High(FItems) do
+    if FItems[I].Kind = pkUpdate then Inc(Other);
+  Caption := 'Check this restore before it starts';
+  if P.Target = '' then LabelDrive.Caption := 'From ' + P.Drive + ' back to where the files came from'
+  else LabelDrive.Caption := 'From ' + P.Drive + ' to ' + P.Target;
+  if (FNew = 0) and (Other = 0) then
+    LabelBanner.Caption := 'All these files are on the PC already. There is nothing to restore.'
+  else LabelBanner.Caption := 'Nothing on the PC has been changed yet. Click a line to see its files.';
+  if Other > 0 then
+    LabelWarning.Caption := FormatFloat('#,##0', Other) + ' file(s) are on the PC in another version. They are left ' +
+      'as they are, unless you tick Replace below. A replaced file is gone for good.';
+  LabelWarning.Visible := Other > 0;
+  ListSummary.Columns[0].Caption := 'On the PC';
+  ListFiles.Columns[0].Caption := 'On the PC';
+  ListFiles.Columns[2].Caption := 'Goes to';
+  CheckAlways.Caption := 'Replace the files that are on the PC in another version';
+  CheckAlways.Visible := Other > 0;
+  CheckAlways.OnClick := ReplaceClick;
+  ButtonCopy.Caption := 'Restore';
+  ReplaceClick(nil);
+end;
+
+procedure TFormPreview.ReplaceClick(Sender: TObject);
+begin
+  ButtonCopy.Enabled := (FNew > 0) or CheckAlways.Checked;
 end;
 
 { The lists get new windows when the form goes into the main window; the file list loses its line count then }
@@ -113,20 +157,22 @@ end;
 { The summary starts right under the text when there is no warning. In a low window the summary gives up room, so the file list stays usable }
 procedure TFormPreview.Resize;
 var
-  H, Gap: Integer;
+  H, Gap, Bottom: Integer;
 begin
   inherited Resize;
   if (ListFiles = nil) or (ButtonCancel = nil) or (Parent = nil) then Exit;
   Gap := LabelFiles.Height + 8;
+  // LCL does not move a hidden control along with the bottom edge, so without the tick box count from the buttons
+  if CheckAlways.Visible then Bottom := CheckAlways.Top else Bottom := ButtonCancel.Top;
   if LabelWarning.Caption = '' then ListSummary.Top := LabelWarning.Top + 6
   else ListSummary.Top := LabelWarning.Top + LabelWarning.Height + 4;
-  H := (CheckAlways.Top - ListSummary.Top - Gap) div 2;
+  H := (Bottom - ListSummary.Top - Gap) div 2;
   if H > MulDiv(180, PixelsPerInch, 96) then H := MulDiv(180, PixelsPerInch, 96);
   if H < 40 then Exit;
   ListSummary.Height := H;
   LabelFiles.Top := ListSummary.Top + H + 6;
   ListFiles.SetBounds(ListFiles.Left, ListSummary.Top + H + Gap + 2, ListFiles.Width,
-    CheckAlways.Top - ListSummary.Top - H - Gap - 10);
+    Bottom - ListSummary.Top - H - Gap - 10);
 end;
 
 { Fills the file list with the changes of the summary row Row (its Data is kind + 1, nil for all) }
@@ -162,9 +208,12 @@ begin
   if Item.Index > High(FShown) then Exit;
   It := FItems[FShown[Item.Index]];
   Item.SubItems.Clear;
-  Item.Caption := KindShort[It.Kind];
+  if FRestore and (It.Kind = pkAdd) then Item.Caption := 'not there'
+  else if FRestore and (It.Kind = pkUpdate) then Item.Caption := It.From      // newer or older
+  else Item.Caption := KindShort[It.Kind];
   Item.SubItems.Add(It.Folder);
-  if It.Kind = pkMove then Item.SubItems.Add(It.From + '  ->  ' + It.Rel) else Item.SubItems.Add(It.Rel);
+  if It.Kind = pkMove then Item.SubItems.Add(It.From + '  ->  ' + It.Rel)
+  else Item.SubItems.Add(It.Rel);
   if It.Size < 0 then Item.SubItems.Add('') else Item.SubItems.Add(FormatSize(It.Size));
 end;
 

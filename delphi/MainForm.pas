@@ -7,17 +7,18 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, UITypes, Graphics, Controls, Forms, Dialogs, StdCtrls, ExtCtrls, ComCtrls, Menus,
-  OfflineEngine, DriveWatcher, Ribbon, SettingsPage, DrivesPage, PreviewForm, CheckPage, ChecksumsPage, HelpPage,
+  OfflineEngine, DriveWatcher, Ribbon, SettingsPage, DrivesPage, PreviewForm, CheckPage, ChecksumsPage, RestorePage, HelpPage,
   ReadingPanel;
 
 const
   // the tabs of the ribbon, in its order
   AREA_BACKUP = 0;
-  AREA_DRIVES = 1;
-  AREA_CHECK = 2;
-  AREA_CHECKSUMS = 3;
-  AREA_SETTINGS = 4;
-  AREA_HELP = 5;
+  AREA_RESTORE = 1;
+  AREA_DRIVES = 2;
+  AREA_CHECK = 3;
+  AREA_CHECKSUMS = 4;
+  AREA_SETTINGS = 5;
+  AREA_HELP = 6;
 
 type
   TFormMain = class(TForm)
@@ -83,6 +84,7 @@ type
     FQuitting: Boolean;
     FRibbon: TRibbon;
     FHelpPage: THelpPage;
+    FRestorePage: TRestorePage;
     FReading: TReadingPanel;          // the files being read now, under the drive list
     FDrivesPage: TFrameDrives;
     FCheckPage: TFrameCheck;
@@ -90,6 +92,7 @@ type
     FSettingsPage: TFrameSettings;
     FReadyHint: string;               // what the status bar says while nothing else has happened
     procedure BuildRibbon;
+    procedure RestoreRequested(const Drive: TOfflineDrive; const Job: TRestoreJob);
     procedure RibbonChanging(Sender: TObject; NewIndex: Integer; var Allow: Boolean);
     procedure RibbonChange(Sender: TObject);
     procedure GuideClick(Sender: TObject);
@@ -194,6 +197,8 @@ begin
   FSettingsPage.Load(FSettings);
   FSettingsPage.OnSave := SettingsSaved;
   FHelpPage := THelpPage.CreateIn(Self);
+  FRestorePage := TRestorePage.CreateIn(Self);
+  FRestorePage.OnRestore := RestoreRequested;
   BuildRibbon;
   FWatcher := TDriveWatcher.Create;
   FWatcher.OnChange := DrivesChanged;
@@ -216,74 +221,83 @@ begin
 
   FRibbon.AddTab('Backup');
   FRibbon.AddGroup('Copy');
-  FRibbon.AddBig(ButtonStart, 'backup', $E896, 'Copy to every drive in the list that has been set up');
-  FRibbon.AddBig(ButtonCancel, '', $E711, 'Stop the copy or check that is running');
-  FRibbon.AddBig(ButtonDismount, '', $E88E, 'Dismount in VeraCrypt, so the drive can be unplugged');
+  FRibbon.AddBig(ButtonStart, 'backup', 'Copy to every drive in the list that has been set up');
+  FRibbon.AddBig(ButtonCancel, 'cancel', 'Stop the copy or check that is running');
+  FRibbon.AddBig(ButtonDismount, 'dismount', 'Dismount in VeraCrypt, so the drive can be unplugged');
   FRibbon.AddGroup('Show');
-  FRibbon.AddSheet(PageBackup, TabDrivesIn, $EDA2, 'The drives plugged in, and how far the copy is');
-  FRibbon.AddSheet(PageBackup, TabLog, $E7C3, 'What has happened since the program was started');
+  FRibbon.AddSheet(PageBackup, TabDrivesIn, 'drive', 'The drives plugged in, and how far the copy is');
+  FRibbon.AddSheet(PageBackup, TabLog, 'log', 'What has happened since the program was started');
+
+  FRibbon.AddTab('Restore');
+  FRibbon.AddGroup('Get files back');
+  FRibbon.AddBig(FRestorePage.ButtonRestore, 'restore', 'Copy the ticked files to the PC - a preview comes first');
+  FRibbon.AddSmall(FRestorePage.ButtonUntick, 'untick', 'Start choosing again');
+  FRibbon.AddGroup('Look around');
+  FRibbon.AddSmall(FRestorePage.ButtonUp, 'folderup', 'Go to the folder above (Backspace)');
+  FRibbon.AddSmall(FRestorePage.ButtonOpen, 'folderopen', 'Look inside the selected folder (Enter)');
+  FRibbon.AddSmall(FRestorePage.ButtonFind, 'find', 'Look for files and folders whose name has the text typed after Find');
 
   FRibbon.AddTab('Drives');
   FRibbon.AddGroup('This drive');
-  FRibbon.AddBig(FDrivesPage.ButtonApply, 'drives', $E74E, 'Write the folders and the description to the drive');
-  FRibbon.AddSmall(FDrivesPage.ButtonUndo, $E7A7, 'Go back to what is saved on the drive');
-  FRibbon.AddSmall(FDrivesPage.ButtonVerify, $E73E, 'Read every file on the drive and compare its checksum');
+  FRibbon.AddBig(FDrivesPage.ButtonApply, 'drives', 'Write the folders and the description to the drive');
+  FRibbon.AddSmall(FDrivesPage.ButtonUndo, 'undo', 'Go back to what is saved on the drive');
+  FRibbon.AddSmall(FDrivesPage.ButtonVerify, 'verify', 'Read every file on the drive and compare its checksum');
   FRibbon.AddGroup('Folders');
-  FRibbon.AddSmall(FDrivesPage.ButtonAddFolder, $E8F4, 'Back up one more folder to this drive');
-  FRibbon.AddSmall(FDrivesPage.ButtonEditFolder, $E70F, 'Change the folder, its name on the drive or its archive');
-  FRibbon.AddSmall(FDrivesPage.ButtonRemoveFolder, $E74D, 'Take the folder off this drive');
-  FRibbon.AddSmall(FDrivesPage.ButtonStarting, $E713, 'Add the folders listed under Settings');
+  FRibbon.AddSmall(FDrivesPage.ButtonAddFolder, 'addfolder', 'Back up one more folder to this drive');
+  FRibbon.AddSmall(FDrivesPage.ButtonEditFolder, 'editfolder', 'Change the folder, its name on the drive or its archive');
+  FRibbon.AddSmall(FDrivesPage.ButtonRemoveFolder, 'removefolder', 'Take the folder off this drive');
+  FRibbon.AddSmall(FDrivesPage.ButtonStarting, 'fromsettings', 'Add the folders listed under Settings');
   FRibbon.GroupOnlyWith(FDrivesPage.PageDrive, FDrivesPage.TabFolders);
   FRibbon.AddGroup('Show');
-  FRibbon.AddSheet(FDrivesPage.PageDrive, FDrivesPage.TabFolders, $F12B, 'The folders this drive backs up');
-  FRibbon.AddSheet(FDrivesPage.PageDrive, FDrivesPage.TabHistory, $E81C, 'The copies made to this drive');
+  FRibbon.AddSheet(FDrivesPage.PageDrive, FDrivesPage.TabFolders, 'folders', 'The folders this drive backs up');
+  FRibbon.AddSheet(FDrivesPage.PageDrive, FDrivesPage.TabHistory, 'history', 'The copies made to this drive');
 
   FRibbon.AddTab('MD5 check');
   FRibbon.AddGroup('Check');
-  FRibbon.AddBig(FCheckPage.ButtonOpen, 'check', $E8E5, 'Choose a checksum list and check the files in it');
-  FRibbon.AddSmall(FCheckPage.ButtonAgain, $E72C, 'Check the same list once more');
+  FRibbon.AddBig(FCheckPage.ButtonOpen, 'check', 'Choose a checksum list and check the files in it');
+  FRibbon.AddSmall(FCheckPage.ButtonAgain, 'again', 'Check the same list once more');
   FRibbon.AddGroup('Report');
-  FRibbon.AddSmall(FCheckPage.ButtonCopyReport, $E8C8, 'Copy the result as text');
-  FRibbon.AddSmall(FCheckPage.ButtonSaveReport, $E792, 'Save the result to a text file');
+  FRibbon.AddSmall(FCheckPage.ButtonCopyReport, 'copyreport', 'Copy the result as text');
+  FRibbon.AddSmall(FCheckPage.ButtonSaveReport, 'savereport', 'Save the result to a text file');
   FRibbon.AddGroup('Show');
-  FRibbon.AddSheet(FCheckPage.PageCheck, FCheckPage.TabSummary, $E8FD, 'How many files match');
-  FRibbon.AddSheet(FCheckPage.PageCheck, FCheckPage.TabFiles, $E7C3, 'The files, one by one');
+  FRibbon.AddSheet(FCheckPage.PageCheck, FCheckPage.TabSummary, 'summary', 'How many files match');
+  FRibbon.AddSheet(FCheckPage.PageCheck, FCheckPage.TabFiles, 'files', 'The files, one by one');
 
   FRibbon.AddTab('Checksum Applet');
   FRibbon.AddGroup('Make a list');
-  FRibbon.AddBig(FChecksumsPage.ButtonFolder, '', $F12B, 'The folder whose files get a checksum list');
-  FRibbon.AddBig(FChecksumsPage.ButtonMake, 'checksums', $E710, 'Read the files and write the list');
-  FRibbon.AddBig(FChecksumsPage.ButtonCancel, '', $E711, 'Stop making the list');
+  FRibbon.AddBig(FChecksumsPage.ButtonFolder, 'choose', 'The folder whose files get a checksum list');
+  FRibbon.AddBig(FChecksumsPage.ButtonMake, 'checksums', 'Read the files and write the list');
+  FRibbon.AddBig(FChecksumsPage.ButtonCancel, 'cancel', 'Stop making the list');
   FRibbon.AddGroup('Files');
-  FRibbon.AddSmall(FChecksumsPage.ButtonCheckList, $E73E, 'Check the files against the list just made');
-  FRibbon.AddSmall(FChecksumsPage.ButtonShow, $E838, 'Open the folder in File Explorer');
-  FRibbon.AddSmall(FChecksumsPage.ButtonLeaveOut, $E738, 'Leave the selected files out of the list');
+  FRibbon.AddSmall(FChecksumsPage.ButtonCheckList, 'checklist', 'Check the files against the list just made');
+  FRibbon.AddSmall(FChecksumsPage.ButtonShow, 'explorer', 'Open the folder in File Explorer');
+  FRibbon.AddSmall(FChecksumsPage.ButtonLeaveOut, 'leaveout', 'Leave the selected files out of the list');
 
   FRibbon.AddTab('Settings');
   FRibbon.AddGroup('Settings');
-  FRibbon.AddBig(FSettingsPage.ButtonSave, 'settings', $E74E, 'Save the settings');
-  FRibbon.AddSmall(FSettingsPage.ButtonUndo, $E7A7, 'Go back to the saved settings');
+  FRibbon.AddBig(FSettingsPage.ButtonSave, 'settings', 'Save the settings');
+  FRibbon.AddSmall(FSettingsPage.ButtonUndo, 'undo', 'Go back to the saved settings');
   FRibbon.AddGroup('Show');
-  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabSources, $F12B, 'Folders offered to every new drive');
-  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabExclude, $E71C, 'Folders that are never copied');
-  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabSafety, $E7BA, 'When to ask first, and what to keep');
-  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabEncryption, $E72E, 'VeraCrypt drives');
-  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabLogFile, $E7C3, 'Where each copy is written down');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabSources, 'folders', 'Folders offered to every new drive');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabExclude, 'excluded', 'Folders that are never copied');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabSafety, 'safety', 'When to ask first, and what to keep');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabEncryption, 'encryption', 'VeraCrypt drives');
+  FRibbon.AddSheet(FSettingsPage.PageSettings, FSettingsPage.TabLogFile, 'log', 'Where each copy is written down');
   FRibbon.AddGroup('Folders');
-  FRibbon.AddSmall(FSettingsPage.ButtonAdd, $E8F4, 'Add a folder');
-  FRibbon.AddSmall(FSettingsPage.ButtonEdit, $E70F, 'Change the folder or its name on the drive');
-  FRibbon.AddSmall(FSettingsPage.ButtonRemove, $E74D, 'Take the folder off the list');
+  FRibbon.AddSmall(FSettingsPage.ButtonAdd, 'addfolder', 'Add a folder');
+  FRibbon.AddSmall(FSettingsPage.ButtonEdit, 'editfolder', 'Change the folder or its name on the drive');
+  FRibbon.AddSmall(FSettingsPage.ButtonRemove, 'removefolder', 'Take the folder off the list');
   FRibbon.GroupOnlyWith(FSettingsPage.PageSettings, FSettingsPage.TabSources);
   FRibbon.AddGroup('Excluded folders');
-  FRibbon.AddSmall(FSettingsPage.ButtonExcludeFolder, $E8F4, 'Never copy this one folder');
-  FRibbon.AddSmall(FSettingsPage.ButtonExcludeName, $E8AC, 'Never copy any folder with this name');
-  FRibbon.AddSmall(FSettingsPage.ButtonExcludeRemove, $E74D, 'Take it off the list');
+  FRibbon.AddSmall(FSettingsPage.ButtonExcludeFolder, 'addfolder', 'Never copy this one folder');
+  FRibbon.AddSmall(FSettingsPage.ButtonExcludeName, 'addname', 'Never copy any folder with this name');
+  FRibbon.AddSmall(FSettingsPage.ButtonExcludeRemove, 'removefolder', 'Take it off the list');
   FRibbon.GroupOnlyWith(FSettingsPage.PageSettings, FSettingsPage.TabExclude);
 
   FRibbon.AddTab('Help');
   FRibbon.AddGroup('Help');
-  FRibbon.AddEvent(True, 'User guide', $E897, GuideClick, 'Open the user guide in your web browser (F1)');
-  FRibbon.AddEvent(True, 'Website', $E774, WebsiteClick, 'www.level103.com');
+  FRibbon.AddEvent(True, 'User guide', 'guide', GuideClick, 'Open the user guide in your web browser (F1)');
+  FRibbon.AddEvent(True, 'Website', 'website', WebsiteClick, 'www.level103.com');
 
   // the buttons are in the ribbon now, so their own places in the pages go
   DressPage(PanelBackupActions, PageBackup);
@@ -297,6 +311,7 @@ begin
   FSettingsPage.PanelExcludeButtons.Visible := False;
 
   WhiteArea(PanelBackup);
+  WhiteArea(FRestorePage);
   WhiteArea(FDrivesPage);
   WhiteArea(FCheckPage);
   WhiteArea(FChecksumsPage);
@@ -438,6 +453,7 @@ begin
   FSettingsPage.Visible := FRibbon.ItemIndex = AREA_SETTINGS;
   FChecksumsPage.Visible := FRibbon.ItemIndex = AREA_CHECKSUMS;
   FHelpPage.Visible := FRibbon.ItemIndex = AREA_HELP;
+  FRestorePage.Visible := FRibbon.ItemIndex = AREA_RESTORE;
 end;
 
 procedure TFormMain.DrivesVerify(const Drive: TOfflineDrive);
@@ -487,6 +503,7 @@ begin
   Gone := '';
   FDrivesPage.SetDrives(FDrives, FSettings);
   FCheckPage.SetDrives(FDrives);
+  FRestorePage.SetDrives(FDrives);
   Added := '';
   ListDrives.Items.BeginUpdate;
   try
@@ -664,6 +681,7 @@ begin
   // ... and one thing at a time: no copy, verify or check while checksums are being made, and the other way round
   FDrivesPage.SetBusy(Busy);
   FCheckPage.SetBusy(Busy);
+  FRestorePage.SetBusy(Busy);
   FSettingsPage.SetBusy(FThread <> nil);
   FChecksumsPage.SetBusy(FThread <> nil);
   MenuCheck.Enabled := not Busy;
@@ -749,6 +767,12 @@ begin
       mtConfirmation, [mbYes, mbNo], 0) = mrYes then FThread.Cancel;
     Exit;
   end;
+  if FThread.Restoring then
+  begin
+    if MessageDlg('Stop restoring? The files restored so far stay on the PC.', mtConfirmation, [mbYes, mbNo], 0) = mrYes
+      then if Assigned(FThread) then FThread.Cancel;
+    Exit;
+  end;
   if MessageDlg('Stop the copy? The drive will be left part-copied until the next run.',
     mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin
@@ -814,7 +838,22 @@ begin
   StartThread(TOfflineCopyThread.Create(FSettings, Drive, True));
 end;
 
-{ Hooks up and starts a verify or MD5 check (copies go through StartNext) }
+{ Restore on the Restore tab }
+procedure TFormMain.RestoreRequested(const Drive: TOfflineDrive; const Job: TRestoreJob);
+begin
+  if Busy or FRibbon.Locked then Exit;
+  FQueue := nil;
+  FRunSummary := '';
+  FRunProblem := False;
+  FRunAllStopped := True;
+  ProgressBar.Position := 0;
+  ClearProgress;
+  ShowProgressTab;
+  AddLog('restoring from ' + Drive.VolLabel + ' (' + Copy(Drive.Root, 1, 2) + ')');
+  StartThread(TOfflineCopyThread.CreateRestore(FSettings, Drive, Job));
+end;
+
+{ Hooks up and starts a verify, MD5 check or restore (copies go through StartNext) }
 procedure TFormMain.StartThread(T: TOfflineCopyThread);
 begin
   FThread := T;
@@ -921,7 +960,8 @@ begin
   end
   else
   begin
-    LabelFile.Caption := 'Copying: ' + ExtractFileName(P.CurrentFile);
+    if P.Restoring then LabelFile.Caption := 'Restoring: ' + ExtractFileName(P.CurrentFile)
+    else LabelFile.Caption := 'Copying: ' + ExtractFileName(P.CurrentFile);
     if P.CurrentFileSize > 0 then ProgressFile.Position := Trunc(100.0 * P.CurrentFileDone / P.CurrentFileSize)
     else ProgressFile.Position := 100;
     LabelFilePct.Caption := IntToStr(ProgressFile.Position) + '% of ' + FormatSize(P.CurrentFileSize);
@@ -956,6 +996,13 @@ var
   Always: Boolean;
 begin
   ShowWindow;
+  if P.Restore then
+  begin
+    Always := False;                  // here the tick is: replace the files that are there in another version
+    GoAhead := TFormPreview.Execute(Self, P, Always);
+    if Assigned(FThread) then FThread.Engine.RestoreReplace := Always;
+    Exit;
+  end;
   Always := FSettings.PreviewAlways;
   GoAhead := TFormPreview.Execute(Self, P, Always);
   if Always <> FSettings.PreviewAlways then
@@ -997,7 +1044,27 @@ begin
   P := FLastProgress;
   if T.CopyResult <> crStopped then FRunAllStopped := False;
   if not (T.CopyResult in [crOk]) and not T.Engine.NothingChosen then FRunProblem := True;
-  if T.Verifying then
+  if T.Restoring then
+    case T.CopyResult of
+      crOk:
+        if P.FilesDone = 0 then Line := 'nothing needed restoring - the files are on the PC already.'
+        else
+        begin
+          Line := FormatFloat('#,##0', P.FilesDone) + ' file(s), ' + FormatSize(P.FilesDoneBytes) + ' restored';
+          if T.Job.TargetFolder = '' then Line := Line + ' to where they came from.'
+          else Line := Line + ' to ' + string(T.Job.TargetFolder) + '.';
+          if T.Engine.RestoreChecked = P.FilesDone then Line := Line + ' Every one matches its checksum.'
+          else if T.Engine.RestoreChecked > 0 then
+            Line := Line + ' ' + FormatFloat('#,##0', T.Engine.RestoreChecked) + ' of them had a checksum, and it matches.';
+        end;
+      crCancelled: Line := 'restore cancelled - the files restored so far stay on the PC.';
+      crStopped: Line := 'restore cancelled - nothing was changed.';
+      crSkipped: Line := T.Engine.SkipReason + '.';
+    else
+      Line := FormatFloat('#,##0', P.FilesDone) + ' file(s) restored, ' + FormatFloat('#,##0', P.Errors) +
+        ' could not be - see the log.';
+    end
+  else if T.Verifying then
     case T.CopyResult of
       crOk: Line := 'verified ok - all ' + FormatFloat('#,##0', P.FilesDone) + ' files match their checksums.';
       crCancelled: Line := 'verify cancelled.';
@@ -1063,12 +1130,18 @@ begin
   begin
     if T.CopyResult = crOk then SetStatus(T.DriveLabel + ': verified ok - every file matches')
     else if T.CopyResult = crCancelled then SetStatus(T.DriveLabel + ': verify cancelled')
-    else SetStatus(T.DriveLabel + ': verify found problems - see the Log tab');
+    else SetStatus(T.DriveLabel + ': verify found problems - see the Log view');
+  end
+  else if T.Restoring then
+  begin
+    if T.CopyResult = crOk then SetStatus('Restored from ' + T.DriveLabel)
+    else if T.CopyResult in [crCancelled, crStopped] then SetStatus('Restore cancelled')
+    else SetStatus('Restore from ' + T.DriveLabel + ' had problems - see the Log view');
   end
   else if T.CopyResult = crOk then SetStatus(T.DriveLabel + ': done - ' + UnplugAdvice(T))
   else if T.CopyResult = crIncomplete then
     SetStatus(T.DriveLabel + ': done except the missing folder(s) - ' + UnplugAdvice(T))
-  else SetStatus(T.DriveLabel + ': ' + CopyResultText(T.CopyResult) + ' - see the Log tab');
+  else SetStatus(T.DriveLabel + ': ' + CopyResultText(T.CopyResult) + ' - see the Log view');
   if not Visible then
   begin
     TrayIcon.BalloonTitle := 'Offline Backup';

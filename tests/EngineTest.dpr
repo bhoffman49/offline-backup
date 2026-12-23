@@ -726,6 +726,7 @@ end;
 
 { The drive's own folder list. Uses the folders made by TestSeveralFolders. }
 {$I ArchiveTests.inc}
+{$I RestoreTests.inc}
 
 procedure TestDriveFolders;
 var
@@ -1131,6 +1132,7 @@ begin
   TestParallel;
   TestNoArchive;
   TestArchiveFolders;
+  TestRestore;
 
   WriteLn('--- formatting');
   Check(FormatSize(26581402) = '25.35 MB', 'FormatSize MB (' + FormatSize(26581402) + ')');

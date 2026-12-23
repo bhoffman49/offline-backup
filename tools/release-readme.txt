@@ -50,6 +50,9 @@ GOOD TO KNOW
 - Files that would be overwritten or deleted are first kept in the day's archive
   on the drive (ARCHIVE\MMDDYY, e.g. ARCHIVE\112326 for 23 Nov 2026), for 90 days
   (Settings), or less when the drive gets full.
+- Restore gets files back: from the newest copy or a day's archive, to where they
+  came from or to another folder. A preview comes first, and files already on the
+  PC in another version are left alone unless you tick Replace.
 - Drives > Verify drive reads every file back and checks it against the
   checksums taken when it was copied. MD5 check checks any .md5 file - each
   backed-up folder has one next to it on the drive, readable by other tools too -

@@ -16,23 +16,54 @@
         <DpiAware Value="True/PM_V2"/>
       </XPManifest>
       <Icon Value="0"/>
-      <Resources Count="9">
-        <Resource_0 FileName="..\common\icons\backup.ico" Type="RCDATA" ResourceName="SIDE_BACKUP"/>
-        <Resource_1 FileName="..\common\icons\drives.ico" Type="RCDATA" ResourceName="SIDE_DRIVES"/>
-        <Resource_2 FileName="..\common\icons\check.ico" Type="RCDATA" ResourceName="SIDE_CHECK"/>
-        <Resource_3 FileName="..\common\icons\settings.ico" Type="RCDATA" ResourceName="SIDE_SETTINGS"/>
-        <Resource_4 FileName="..\common\icons\restore.ico" Type="RCDATA" ResourceName="SIDE_RESTORE"/>
-        <Resource_5 FileName="..\common\icons\checksums.ico" Type="RCDATA" ResourceName="SIDE_CHECKSUMS"/>
-        <Resource_6 FileName="..\build\lazarus\stub\CheckStub.exe" Type="RCDATA" ResourceName="CHECKSTUB"/>
-        <Resource_7 FileName="..\common\icons\checksum-program.ico" Type="RCDATA" ResourceName="CHECKICON"/>
-        <Resource_8 FileName="..\help\OfflineBackup-Help.html" Type="RCDATA" ResourceName="HELPHTML"/>
+      <Resources Count="40">
+        <Resource_0 FileName="..\common\icons\backup.ico" Type="RCDATA" ResourceName="CMD_BACKUP"/>
+        <Resource_1 FileName="..\common\icons\restore.ico" Type="RCDATA" ResourceName="CMD_RESTORE"/>
+        <Resource_2 FileName="..\common\icons\cancel.ico" Type="RCDATA" ResourceName="CMD_CANCEL"/>
+        <Resource_3 FileName="..\common\icons\dismount.ico" Type="RCDATA" ResourceName="CMD_DISMOUNT"/>
+        <Resource_4 FileName="..\common\icons\drives.ico" Type="RCDATA" ResourceName="CMD_DRIVES"/>
+        <Resource_5 FileName="..\common\icons\check.ico" Type="RCDATA" ResourceName="CMD_CHECK"/>
+        <Resource_6 FileName="..\common\icons\choose.ico" Type="RCDATA" ResourceName="CMD_CHOOSE"/>
+        <Resource_7 FileName="..\common\icons\checksums.ico" Type="RCDATA" ResourceName="CMD_CHECKSUMS"/>
+        <Resource_8 FileName="..\common\icons\settings.ico" Type="RCDATA" ResourceName="CMD_SETTINGS"/>
+        <Resource_9 FileName="..\common\icons\guide.ico" Type="RCDATA" ResourceName="CMD_GUIDE"/>
+        <Resource_10 FileName="..\common\icons\website.ico" Type="RCDATA" ResourceName="CMD_WEBSITE"/>
+        <Resource_11 FileName="..\common\icons\drive.ico" Type="RCDATA" ResourceName="CMD_DRIVE"/>
+        <Resource_12 FileName="..\common\icons\log.ico" Type="RCDATA" ResourceName="CMD_LOG"/>
+        <Resource_13 FileName="..\common\icons\undo.ico" Type="RCDATA" ResourceName="CMD_UNDO"/>
+        <Resource_14 FileName="..\common\icons\verify.ico" Type="RCDATA" ResourceName="CMD_VERIFY"/>
+        <Resource_15 FileName="..\common\icons\addfolder.ico" Type="RCDATA" ResourceName="CMD_ADDFOLDER"/>
+        <Resource_16 FileName="..\common\icons\editfolder.ico" Type="RCDATA" ResourceName="CMD_EDITFOLDER"/>
+        <Resource_17 FileName="..\common\icons\removefolder.ico" Type="RCDATA" ResourceName="CMD_REMOVEFOLDER"/>
+        <Resource_18 FileName="..\common\icons\fromsettings.ico" Type="RCDATA" ResourceName="CMD_FROMSETTINGS"/>
+        <Resource_19 FileName="..\common\icons\folders.ico" Type="RCDATA" ResourceName="CMD_FOLDERS"/>
+        <Resource_20 FileName="..\common\icons\history.ico" Type="RCDATA" ResourceName="CMD_HISTORY"/>
+        <Resource_21 FileName="..\common\icons\again.ico" Type="RCDATA" ResourceName="CMD_AGAIN"/>
+        <Resource_22 FileName="..\common\icons\copyreport.ico" Type="RCDATA" ResourceName="CMD_COPYREPORT"/>
+        <Resource_23 FileName="..\common\icons\savereport.ico" Type="RCDATA" ResourceName="CMD_SAVEREPORT"/>
+        <Resource_24 FileName="..\common\icons\summary.ico" Type="RCDATA" ResourceName="CMD_SUMMARY"/>
+        <Resource_25 FileName="..\common\icons\files.ico" Type="RCDATA" ResourceName="CMD_FILES"/>
+        <Resource_26 FileName="..\common\icons\checklist.ico" Type="RCDATA" ResourceName="CMD_CHECKLIST"/>
+        <Resource_27 FileName="..\common\icons\explorer.ico" Type="RCDATA" ResourceName="CMD_EXPLORER"/>
+        <Resource_28 FileName="..\common\icons\leaveout.ico" Type="RCDATA" ResourceName="CMD_LEAVEOUT"/>
+        <Resource_29 FileName="..\common\icons\excluded.ico" Type="RCDATA" ResourceName="CMD_EXCLUDED"/>
+        <Resource_30 FileName="..\common\icons\safety.ico" Type="RCDATA" ResourceName="CMD_SAFETY"/>
+        <Resource_31 FileName="..\common\icons\encryption.ico" Type="RCDATA" ResourceName="CMD_ENCRYPTION"/>
+        <Resource_32 FileName="..\common\icons\addname.ico" Type="RCDATA" ResourceName="CMD_ADDNAME"/>
+        <Resource_33 FileName="..\build\lazarus\stub\CheckStub.exe" Type="RCDATA" ResourceName="CHECKSTUB"/>
+        <Resource_34 FileName="..\common\icons\checksum-program.ico" Type="RCDATA" ResourceName="CHECKICON"/>
+        <Resource_35 FileName="..\help\OfflineBackup-Help.html" Type="RCDATA" ResourceName="HELPHTML"/>
+        <Resource_36 FileName="..\common\icons\folderup.ico" Type="RCDATA" ResourceName="CMD_FOLDERUP"/>
+        <Resource_37 FileName="..\common\icons\folderopen.ico" Type="RCDATA" ResourceName="CMD_FOLDEROPEN"/>
+        <Resource_38 FileName="..\common\icons\find.ico" Type="RCDATA" ResourceName="CMD_FIND"/>
+        <Resource_39 FileName="..\common\icons\untick.ico" Type="RCDATA" ResourceName="CMD_UNTICK"/>
       </Resources>
     </General>
     <VersionInfo>
       <UseVersionInfo Value="True"/>
-      <MinorVersionNr Value="13"/>
+      <MinorVersionNr Value="14"/>
       <RevisionNr Value="0"/>
-      <StringTable FileDescription="Offline Backup - copies chosen folders to OFFLINE-x USB drives" LegalCopyright="Copyright (c) 2026 bhoffman - MIT License" ProductName="Offline Backup" ProductVersion="0.13.0"/>
+      <StringTable FileDescription="Offline Backup - copies chosen folders to OFFLINE-x USB drives" LegalCopyright="Copyright (c) 2026 bhoffman - MIT License" ProductName="Offline Backup" ProductVersion="0.14.0"/>
     </VersionInfo>
     <BuildModes Count="1">
       <Item1 Name="default" Default="True"/>

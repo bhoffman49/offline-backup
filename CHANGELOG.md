@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.13.0 - not released yet
+## 0.14.0 - not released yet
+
+- **Restore**: a new tab to get files back from a drive. Pick the newest copy or a day's archive, look through the folders
+  or find a file by name, tick what you want, and choose where it goes: back where it came from, or another folder.
+  - A preview comes first. Files that are on the PC in another version are left alone unless you tick Replace.
+  - Each file is checked against its recorded checksum before it takes its place. A damaged one is not restored.
+  - Nothing is ever written to the OFFLINE drive, and cancelling never leaves half a file.
+
+## 0.13.0 - not released, part of 0.14.0
 
 - **New look**: tabs along the top (Backup, Drives, MD5 check, Checksum Applet, Settings, Help) with each tab's
   commands in a bar under them, in place of the sidebar and the column of buttons on the right. The window opens
@@ -8,6 +16,7 @@
 - **The preview and the page for a backup folder open inside the window** instead of in windows of their own. The other
   tabs wait until you choose. Questions about safety still pop up.
 - **User guide built in**: press **F1**, or Help > User guide. It opens in your web browser and needs no internet.
+- **New icons** for all commands, drawn for this program.
 - The **Help** tab replaces the About box.
 - Copying, the archive, checksums and the files on the drives work as they did in 0.12.
 

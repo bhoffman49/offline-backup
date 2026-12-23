@@ -4,9 +4,8 @@ unit Ribbon;
   here so the Delphi VCL and Lazarus LCL editions look the same.
 
   A command stands for a button, or for a tab sheet, of the area's page. The page goes on enabling, renaming and
-  hiding its own buttons as before; the ribbon shows what they are at the moment and clicks them. The big icons are
-  RCDATA resources named SIDE_<NAME>, multi-size .ico files from tools\make-sidebar-icons.py; the small ones come
-  from the Segoe MDL2 Assets font that Windows 10 and 11 have. }
+  hiding its own buttons as before; the ribbon shows what they are at the moment and clicks them. The icons are
+  RCDATA resources named CMD_<NAME>, multi-size .ico files from tools\make-command-icons.py. }
 
 {$IFDEF FPC}{$mode delphi}{$H+}{$ENDIF}
 
@@ -22,8 +21,7 @@ type
     Big: Boolean;
     FixedCaption: string;             // '' = the button's own caption
     Hint: string;
-    Glyph: Word;                      // a Segoe MDL2 Assets character, when there is no Icon
-    Icon: HICON;
+    Icon, GrayIcon: HICON;            // GrayIcon: while the command can not be used
     IconSize: Integer;
     Button: TButton;                  // one of these three says what a click does
     Pages: TPageControl;
@@ -67,7 +65,7 @@ type
     FOnChanging: TRibbonChangingEvent;
     function Scale(N: Integer): Integer;
     function Command(I: Integer): TRibbonCommand;
-    function AddCommand(ABig: Boolean; const ACaption, AHint: string): TRibbonCommand;
+    function AddCommand(ABig: Boolean; const ACaption, AIcon, AHint: string): TRibbonCommand;
     procedure SetItemIndex(Value: Integer);
     procedure SetLocked(Value: Boolean);
     procedure SetFontTo(PointSize: Integer; Bold: Boolean);
@@ -108,13 +106,12 @@ type
     // these build it, left to right: a tab, its groups, their commands (small ones stack three to a column)
     procedure AddTab(const Caption: string);
     procedure AddGroup(const Caption: string);
-    procedure AddBig(Button: TButton; const IconName: string; Glyph: Word; const Hint: string;
-      const Caption: string = '');
-    procedure AddSmall(Button: TButton; Glyph: Word; const Hint: string; const Caption: string = '');
-    procedure AddSheet(Pages: TPageControl; Sheet: TTabSheet; Glyph: Word; const Hint: string);
+    procedure AddBig(Button: TButton; const IconName, Hint: string; const Caption: string = '');
+    procedure AddSmall(Button: TButton; const IconName, Hint: string; const Caption: string = '');
+    procedure AddSheet(Pages: TPageControl; Sheet: TTabSheet; const IconName, Hint: string);
     // the commands of the group added last show only while Sheet is in front
     procedure GroupOnlyWith(Pages: TPageControl; Sheet: TTabSheet);
-    procedure AddEvent(Big: Boolean; const Caption: string; Glyph: Word; OnClick: TNotifyEvent; const Hint: string);
+    procedure AddEvent(Big: Boolean; const Caption, IconName: string; OnClick: TNotifyEvent; const Hint: string);
     // setting it calls OnChange too, so the area shown always follows the ribbon; ignored while Locked
     property ItemIndex: Integer read FItemIndex write SetItemIndex;
     // a page is open that wants an answer first (InWindow.pas): everything here is greyed
@@ -141,7 +138,7 @@ const
   BODY_TOP = TAB_HEIGHT + 4;
   ROW_HEIGHT = 23;
   ICON_SIZE = 32;
-  GLYPH_FONT = 'Segoe MDL2 Assets';
+  SMALL_ICON_SIZE = 16;
   COLOR_HOT = TColor($00F6F4E9);
   COLOR_DOWN = TColor($00E9E4CC);
   COLOR_LINE = TColor($00D8D8D2);
@@ -150,12 +147,12 @@ const
   COLOR_DISABLED = TColor($00B2B2AC);
 
 { Loads the entry of a multi-size .ico resource that is nearest Size (the larger one on a tie); Actual is its size.
-  Windows makes the icon (not TIcon): the LCL's icon reader garbles these 32-bit icons. }
-function LoadSideIcon(const Name: string; Size: Integer; out Actual: Integer): HICON;
+  Gray makes the faded version for a command that can't be used. Windows makes the icon (not TIcon): the LCL's icon reader garbles these 32-bit icons. }
+function LoadCommandIcon(const Name: string; Size: Integer; Gray: Boolean; out Actual: Integer): HICON;
 var
   Res: TResourceStream;
   Data: array of Byte;
-  Count, I, Best, W: Integer;
+  Count, I, Best, W, P: Integer;
   Dir: array of packed record
     Width, Height, Colors, Reserved: Byte;
     Planes, BitCount: Word;
@@ -167,8 +164,8 @@ var
 begin
   Result := 0;
   Actual := 0;
-  if FindResource(HInstance, PChar('SIDE_' + UpperCase(Name)), RT_RCDATA) = 0 then Exit;
-  Res := TResourceStream.Create(HInstance, 'SIDE_' + UpperCase(Name), RT_RCDATA);
+  if FindResource(HInstance, PChar('CMD_' + UpperCase(Name)), RT_RCDATA) = 0 then Exit;
+  Res := TResourceStream.Create(HInstance, 'CMD_' + UpperCase(Name), RT_RCDATA);
   try
     Res.ReadBuffer(Header, SizeOf(Header));
     Count := Header.Count;
@@ -188,6 +185,16 @@ begin
     SetLength(Data, Dir[Best].BytesInRes);
     Res.Position := Dir[Best].Offset;
     Res.ReadBuffer(Data[0], Length(Data));
+    if Gray then
+      for I := 0 to Actual * Actual - 1 do
+      begin
+        P := 40 + I * 4;                    // after the bitmap header: blue, green, red, alpha
+        W := 90 + (Data[P] * 11 + Data[P + 1] * 59 + Data[P + 2] * 30) * 165 div 25500;
+        Data[P] := W;
+        Data[P + 1] := W;
+        Data[P + 2] := W;
+        Data[P + 3] := Data[P + 3] * 45 div 100;
+      end;
     Result := CreateIconFromResourceEx(@Data[0], Length(Data), True, $00030000, Actual, Actual, 0);
   finally
     Res.Free;
@@ -237,6 +244,7 @@ end;
 destructor TRibbonCommand.Destroy;
 begin
   if Icon <> 0 then DestroyIcon(Icon);
+  if GrayIcon <> 0 then DestroyIcon(GrayIcon);
   inherited Destroy;
 end;
 
@@ -322,7 +330,9 @@ begin
   FGroups[High(FGroups)].Caption := Caption;
 end;
 
-function TRibbon.AddCommand(ABig: Boolean; const ACaption, AHint: string): TRibbonCommand;
+function TRibbon.AddCommand(ABig: Boolean; const ACaption, AIcon, AHint: string): TRibbonCommand;
+var
+  Size: Integer;
 begin
   Result := TRibbonCommand.Create;
   Result.Tab := High(FTabs);
@@ -330,46 +340,44 @@ begin
   Result.Big := ABig;
   Result.FixedCaption := ACaption;
   Result.Hint := AHint;
+  if ABig then Size := Scale(ICON_SIZE) else Size := Scale(SMALL_ICON_SIZE);
+  Result.Icon := LoadCommandIcon(AIcon, Size, False, Result.IconSize);
+  Result.GrayIcon := LoadCommandIcon(AIcon, Size, True, Result.IconSize);
   FCommands.Add(Result);
 end;
 
-procedure TRibbon.AddBig(Button: TButton; const IconName: string; Glyph: Word; const Hint, Caption: string);
+procedure TRibbon.AddBig(Button: TButton; const IconName, Hint, Caption: string);
 var
   C: TRibbonCommand;
 begin
-  C := AddCommand(True, Caption, Hint);
+  C := AddCommand(True, Caption, IconName, Hint);
   C.Button := Button;
-  C.Glyph := Glyph;
-  if IconName <> '' then C.Icon := LoadSideIcon(IconName, Scale(ICON_SIZE), C.IconSize);
 end;
 
-procedure TRibbon.AddSmall(Button: TButton; Glyph: Word; const Hint, Caption: string);
+procedure TRibbon.AddSmall(Button: TButton; const IconName, Hint, Caption: string);
 var
   C: TRibbonCommand;
 begin
-  C := AddCommand(False, Caption, Hint);
+  C := AddCommand(False, Caption, IconName, Hint);
   C.Button := Button;
-  C.Glyph := Glyph;
 end;
 
-procedure TRibbon.AddSheet(Pages: TPageControl; Sheet: TTabSheet; Glyph: Word; const Hint: string);
+procedure TRibbon.AddSheet(Pages: TPageControl; Sheet: TTabSheet; const IconName, Hint: string);
 var
   C: TRibbonCommand;
 begin
-  C := AddCommand(False, '', Hint);
+  C := AddCommand(False, '', IconName, Hint);
   C.Pages := Pages;
   C.Sheet := Sheet;
-  C.Glyph := Glyph;
 end;
 
-procedure TRibbon.AddEvent(Big: Boolean; const Caption: string; Glyph: Word; OnClick: TNotifyEvent;
+procedure TRibbon.AddEvent(Big: Boolean; const Caption, IconName: string; OnClick: TNotifyEvent;
   const Hint: string);
 var
   C: TRibbonCommand;
 begin
-  C := AddCommand(Big, Caption, Hint);
+  C := AddCommand(Big, Caption, IconName, Hint);
   C.OnClick := OnClick;
-  C.Glyph := Glyph;
 end;
 
 procedure TRibbon.GroupOnlyWith(Pages: TPageControl; Sheet: TTabSheet);
@@ -516,6 +524,7 @@ var
   R, IconRect, TextRect: TRect;
   Active: Boolean;
   Color: TColor;
+  Icon: HICON;
 begin
   R := C.Bounds;
   Active := C.Enabled and not FLocked;
@@ -533,18 +542,10 @@ begin
     IconRect := Rect(R.Left + Scale(5), R.Top, R.Left + Scale(27), R.Bottom);
     TextRect := Rect(R.Left + Scale(31), R.Top, R.Right, R.Bottom);
   end;
-  if (C.Icon <> 0) and Active then
+  if Active then Icon := C.Icon else Icon := C.GrayIcon;
+  if Icon <> 0 then
     DrawIconEx(Canvas.Handle, (IconRect.Left + IconRect.Right - C.IconSize) div 2,
-      (IconRect.Top + IconRect.Bottom - C.IconSize) div 2, C.Icon, C.IconSize, C.IconSize, 0, 0, DI_NORMAL)
-  else
-  begin
-    // a command that is off right now shows its glyph in grey (an icon can't be greyed as simply)
-    if Active then Color := RIBBON_ACCENT else Color := COLOR_DISABLED;
-    if C.Big then SetFontTo(20, False) else SetFontTo(11, False);
-    Canvas.Font.Name := GLYPH_FONT;
-    DrawTextIn({$IFDEF FPC}UTF8Encode(UnicodeString(WideChar(C.Glyph))){$ELSE}WideChar(C.Glyph){$ENDIF}, IconRect,
-      Color, DT_CENTER or DT_VCENTER);
-  end;
+      (IconRect.Top + IconRect.Bottom - C.IconSize) div 2, Icon, C.IconSize, C.IconSize, 0, 0, DI_NORMAL);
   if Active then Color := COLOR_TEXT else Color := COLOR_DISABLED;
   SetFontTo(9, False);
   if C.Big then DrawTextIn(C.Caption, TextRect, Color, DT_CENTER or DT_TOP)

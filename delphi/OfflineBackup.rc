@@ -1,13 +1,44 @@
 MAINICON ICON "..\\common\\OfflineBackup.ico"
 1 24 "OfflineBackup.manifest"
 
-// the main window's icons, drawn by tools\make-sidebar-icons.py (loaded by common\Ribbon.pas)
-SIDE_BACKUP RCDATA "..\\common\\icons\\backup.ico"
-SIDE_DRIVES RCDATA "..\\common\\icons\\drives.ico"
-SIDE_CHECK RCDATA "..\\common\\icons\\check.ico"
-SIDE_SETTINGS RCDATA "..\\common\\icons\\settings.ico"
-SIDE_RESTORE RCDATA "..\\common\\icons\\restore.ico"
-SIDE_CHECKSUMS RCDATA "..\\common\\icons\\checksums.ico"
+// the main window's icons, drawn by tools\make-command-icons.py (loaded by common\Ribbon.pas)
+CMD_BACKUP RCDATA "..\\common\\icons\\backup.ico"
+CMD_RESTORE RCDATA "..\\common\\icons\\restore.ico"
+CMD_CANCEL RCDATA "..\\common\\icons\\cancel.ico"
+CMD_DISMOUNT RCDATA "..\\common\\icons\\dismount.ico"
+CMD_DRIVES RCDATA "..\\common\\icons\\drives.ico"
+CMD_CHECK RCDATA "..\\common\\icons\\check.ico"
+CMD_CHOOSE RCDATA "..\\common\\icons\\choose.ico"
+CMD_CHECKSUMS RCDATA "..\\common\\icons\\checksums.ico"
+CMD_SETTINGS RCDATA "..\\common\\icons\\settings.ico"
+CMD_GUIDE RCDATA "..\\common\\icons\\guide.ico"
+CMD_WEBSITE RCDATA "..\\common\\icons\\website.ico"
+CMD_DRIVE RCDATA "..\\common\\icons\\drive.ico"
+CMD_LOG RCDATA "..\\common\\icons\\log.ico"
+CMD_UNDO RCDATA "..\\common\\icons\\undo.ico"
+CMD_VERIFY RCDATA "..\\common\\icons\\verify.ico"
+CMD_ADDFOLDER RCDATA "..\\common\\icons\\addfolder.ico"
+CMD_EDITFOLDER RCDATA "..\\common\\icons\\editfolder.ico"
+CMD_REMOVEFOLDER RCDATA "..\\common\\icons\\removefolder.ico"
+CMD_FROMSETTINGS RCDATA "..\\common\\icons\\fromsettings.ico"
+CMD_FOLDERS RCDATA "..\\common\\icons\\folders.ico"
+CMD_HISTORY RCDATA "..\\common\\icons\\history.ico"
+CMD_AGAIN RCDATA "..\\common\\icons\\again.ico"
+CMD_COPYREPORT RCDATA "..\\common\\icons\\copyreport.ico"
+CMD_SAVEREPORT RCDATA "..\\common\\icons\\savereport.ico"
+CMD_SUMMARY RCDATA "..\\common\\icons\\summary.ico"
+CMD_FILES RCDATA "..\\common\\icons\\files.ico"
+CMD_CHECKLIST RCDATA "..\\common\\icons\\checklist.ico"
+CMD_EXPLORER RCDATA "..\\common\\icons\\explorer.ico"
+CMD_LEAVEOUT RCDATA "..\\common\\icons\\leaveout.ico"
+CMD_EXCLUDED RCDATA "..\\common\\icons\\excluded.ico"
+CMD_SAFETY RCDATA "..\\common\\icons\\safety.ico"
+CMD_ENCRYPTION RCDATA "..\\common\\icons\\encryption.ico"
+CMD_ADDNAME RCDATA "..\\common\\icons\\addname.ico"
+CMD_FOLDERUP RCDATA "..\\common\\icons\\folderup.ico"
+CMD_FOLDEROPEN RCDATA "..\\common\\icons\\folderopen.ico"
+CMD_FIND RCDATA "..\\common\\icons\\find.ico"
+CMD_UNTICK RCDATA "..\\common\\icons\\untick.ico"
 
 // the user guide (common\HelpPage.pas)
 HELPHTML RCDATA "..\\help\\OfflineBackup-Help.html"
@@ -18,8 +49,8 @@ CHECKICON RCDATA "..\\common\\icons\\checksum-program.ico"
 
 // keep in step with AppVersion in ..\common\OfflineEngine.pas
 1 VERSIONINFO
-FILEVERSION 0,13,0,0
-PRODUCTVERSION 0,13,0,0
+FILEVERSION 0,14,0,0
+PRODUCTVERSION 0,14,0,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -28,9 +59,9 @@ BEGIN
     BLOCK "040904E4"
     BEGIN
       VALUE "FileDescription", "Offline Backup - copies chosen folders to OFFLINE-x USB drives\0"
-      VALUE "FileVersion", "0.13.0\0"
+      VALUE "FileVersion", "0.14.0\0"
       VALUE "ProductName", "Offline Backup\0"
-      VALUE "ProductVersion", "0.13.0\0"
+      VALUE "ProductVersion", "0.14.0\0"
       VALUE "LegalCopyright", "Copyright (c) 2026 bhoffman - MIT License\0"
       VALUE "OriginalFilename", "OfflineBackup.exe\0"
     END

@@ -102,12 +102,13 @@ type
   end;
 
   // what a copy would do to the drive, file by file - shown in the preview before anything is changed
-  TPreviewKind = (pkAdd, pkUpdate, pkMove, pkDelete, pkDirAdd, pkDirDelete, pkFolderRemove);
+  TPreviewKind = (pkAdd, pkUpdate, pkMove, pkDelete, pkDirAdd, pkDirDelete, pkFolderRemove,
+    pkSame);                     // a restore only: the same file is on the PC already
   TPreviewItem = record
     Kind: TPreviewKind;
     Folder: string;              // the source's name on the drive ('MUSIC'); for pkFolderRemove 'D-mirror\OLD'
     Rel: string;                 // path inside it ('Albums\x.mp3'); '' for pkFolderRemove; for pkMove the new path
-    From: string;                // pkMove: where the file is on the drive now
+    From: string;                // pkMove: where the file is on the drive now; a restore: the one on the PC is newer / older
     Size: Int64;                 // bytes, -1 where it does not apply (folders)
   end;
   TPreviewItems = array of TPreviewItem;
@@ -116,6 +117,43 @@ type
     Items: TPreviewItems;
     Warning: string;             // safety check: folders with an unusually large share changed or deleted, '' if none
     NoArchive: string;           // folders with the archive switched off that have files to replace or delete
+    // a restore: Items are files on the PC (Rel = the whole path): pkAdd = new there, pkUpdate = another version is
+    // there (only replaced when RestoreReplace is set by the preview), pkSame = nothing to do
+    Restore: Boolean;
+    Target: string;              // the folder restored to, '' = the files' original places
+  end;
+
+  { Restore: a restore point is the drive's newest copy (Folder '') or a day's archive ('ARCHIVE\112326') }
+  TRestorePoint = record
+    Folder: string;
+    Day: TDateTime;              // 0 for the newest copy
+  end;
+  TRestorePoints = array of TRestorePoint;
+  // a file or folder in a restore point; Rel is its path there ('C-mirror\Documents\letter.docx')
+  TDriveItem = record
+    Name, Rel: string;
+    IsFolder: Boolean;
+    Size, Time: Int64;           // Size -1 for a folder; Time is a FILETIME
+  end;
+  TDriveItems = array of TDriveItem;
+  TTickState = (tsOff, tsSome, tsOn);
+  TRestoreJob = record
+    Point: string;               // TRestorePoint.Folder
+    Rels: TPathList;             // the files and folders to restore; a folder means everything in it
+    TargetFolder: string;        // '' = back where they came from
+  end;
+
+  { Looks for files and folders by name in a restore point, in the background }
+  TDriveSearch = class(TThread)
+  private
+    FRoot, FPoint, FText: string;
+    procedure Scan(const Rel: string);
+  protected
+    procedure Execute; override;
+  public
+    Found: TDriveItems;
+    Full: Boolean;               // stopped at MaxFound
+    constructor Create(const Root, Point, Text: string);
   end;
 
   TCopyPlan = class
@@ -167,6 +205,7 @@ type
     // a Verify run: FilesDone = files read, Errors = files that do not match their checksum (or could not be
     // read), Skipped = files that had no checksum yet and got one now
     Verifying: Boolean;
+    Restoring: Boolean;          // a Restore run: files go from the drive to the PC
     // a CheckMd5 run: Errors = bad or unreadable, Skipped = missing
     Checking: Boolean;
     // the files being read right now (an MD5 check, Verify and recording checksums read several at once), biggest
@@ -268,6 +307,7 @@ type
     procedure ParTick;
     procedure UpdateReading;
     procedure HashReport(Always: Boolean);
+    procedure RestoreTick(Always: Boolean);
   public
     AllowFolderTarget: Boolean;  // tests only: lets Drive be a plain folder instead of an OFFLINE-x drive
     AssumeYes: Boolean;          // skip the brake question (like the script's -Yes)
@@ -278,6 +318,8 @@ type
     // which is the user's choice and not a problem
     SkipReason: string;
     NothingChosen: Boolean;
+    RestoreReplace: Boolean;     // set by OnPreview: also replace the files that are on the PC in another version
+    RestoreChecked: Integer;     // after Restore: files that matched the checksum recorded for them
     constructor Create(const Settings: TBackupSettings; const DriveRoot, DriveLabel: string);
     function Run: TCopyResult;
     // re-reads every file of the drive's folders and checks it against its recorded CRC32; files without one get
@@ -287,6 +329,9 @@ type
     // Other checksum lists too (.sha1, .sha256, .sfv, ... - see Digests.ListAlgorithm), with their algorithm.
     // crOk: all match, crFailed: something bad, missing or unreadable. Works anywhere - no OFFLINE drive needed.
     function CheckMd5(const FileName: string): TCopyResult;
+    // puts files of the drive back on the PC (RestoreEngine.inc); shows the preview first, writes nothing to the drive.
+    // crStopped: cancelled at the preview; crFailed: some files could not be restored (in the log)
+    function Restore(const Job: TRestoreJob): TCopyResult;
     procedure Cancel;            // safe to call from another thread
     property OnLog: TLogEvent read FOnLog write FOnLog;
     property OnProgress: TProgressEvent read FOnProgress write FOnProgress;
@@ -332,8 +377,11 @@ type
     Verifying: Boolean;          // runs Verify instead of a copy
     Checking: Boolean;           // runs CheckMd5(CheckFile) instead of a copy
     CheckFile: string;
+    Restoring: Boolean;          // runs Restore(Job) instead of a copy
+    Job: TRestoreJob;
     constructor Create(const Settings: TBackupSettings; const Drive: TOfflineDrive; VerifyOnly: Boolean = False);
     constructor CreateCheck(const Settings: TBackupSettings; const Md5File: string);
+    constructor CreateRestore(const Settings: TBackupSettings; const Drive: TOfflineDrive; const AJob: TRestoreJob);
     destructor Destroy; override;
     procedure Cancel;
     property Engine: TOfflineCopy read FCopy;
@@ -353,9 +401,19 @@ function PreviewWarningText(const P: TCopyPreview): string;
 function ArchiveFolderName(When: TDateTime): string;
 // is this the name of a day's folder in ARCHIVE ('112326')? When: its day
 function IsArchiveName(const S: string; out When: TDateTime): Boolean;
+// Restore (RestoreEngine.inc). The points: the newest copy first, then the archives, newest day first
+function RestorePoints(const Root: string): TRestorePoints;
+function ListDriveFolder(const Root, Point, Rel: string): TDriveItems;   // folders first; Rel '' = the backup folders
+function OriginalPath(const Info: TDriveInfo; const Rel: string): string;   // where it came from, '' if not known
+// ticks: a ticked folder stands for everything in it; tsSome = something in the folder is ticked
+function TickState(const Ticks: TPathList; const Rel: string): TTickState;
+procedure SetTick(var Ticks: TPathList; const Root, Point, Rel: string; IsOn: Boolean);
+// why files can't be restored to this folder, '' if they can
+function RestoreTargetProblem(const DriveRoot, Folder: string): string;
 const
+  MaxFound = 2000;               // TDriveSearch stops there
   MaxReading = 8;                // TCopyProgress.Reading holds at most this many files
-  AppVersion = '0.13.0';         // shown in the window title; make-release.cmd reads it from this line
+  AppVersion = '0.14.0';         // shown in the window title; make-release.cmd reads it from this line
 
 function DefaultSettings: TBackupSettings;
 // settings file: OfflineBackup.ini next to the exe (each edition has its own), or in %APPDATA%\OfflineBackup\
@@ -479,7 +537,7 @@ end;
 function PreviewKindText(K: TPreviewKind): string;
 const
   Names: array[TPreviewKind] of string = ('Files to add', 'Files to update', 'Files to move', 'Files to delete',
-    'Folders to add', 'Folders to delete', 'Backup folders to take off the drive');
+    'Folders to add', 'Folders to delete', 'Backup folders to take off the drive', 'Already there, the same');
 begin
   Result := Names[K];
 end;
@@ -3899,6 +3957,8 @@ end;
 
 { ---------- TOfflineCopyThread ---------- }
 
+{$I RestoreEngine.inc}
+
 constructor TOfflineCopyThread.Create(const Settings: TBackupSettings; const Drive: TOfflineDrive;
   VerifyOnly: Boolean);
 begin
@@ -3928,6 +3988,7 @@ end;
 procedure TOfflineCopyThread.Execute;
 begin
   if Checking then CopyResult := FCopy.CheckMd5(CheckFile)
+  else if Restoring then CopyResult := FCopy.Restore(Job)
   else if Verifying then CopyResult := FCopy.Verify
   else CopyResult := FCopy.Run;
 end;
@@ -3942,6 +4003,14 @@ begin
   Create(Settings, D, False);
   Checking := True;
   CheckFile := Md5File;
+end;
+
+constructor TOfflineCopyThread.CreateRestore(const Settings: TBackupSettings; const Drive: TOfflineDrive;
+  const AJob: TRestoreJob);
+begin
+  Create(Settings, Drive, False);
+  Restoring := True;
+  Job := AJob;
 end;
 
 procedure TOfflineCopyThread.CopyLog(const Msg: string);
