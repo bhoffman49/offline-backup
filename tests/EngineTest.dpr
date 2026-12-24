@@ -1136,6 +1136,7 @@ begin
   TestArchiveFolders;
   TestEarlySums;
   TestRestore;
+  TestMissing;
 
   WriteLn('--- formatting');
   Check(FormatSize(26581402) = '25.35 MB', 'FormatSize MB (' + FormatSize(26581402) + ')');

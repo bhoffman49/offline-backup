@@ -260,11 +260,13 @@ list goes with it.
 **Verify drive...** (in Drives) reads every file of the drive's folders back from the drive - past the Windows
 file cache, so it really is the drive being read - and compares it with its recorded CRC32. It needs nothing from
 the PC's folders, so a drive that has sat in a drawer can be checked anywhere. Its progress (Checked / Bad /
-New checksums) shows under **Backup**, and it can be cancelled there. Results:
+Missing / New checksums) shows under **Backup**, and it can be cancelled there. Results:
 
 - **ok** - matches.
 - **bad** - listed in the log. Its date on the drive is set back to 1990, so the next copy replaces it from the
   source (the bad copy goes to the archive like any other old file).
+- **missing** - it has a recorded checksum but is no longer on the drive. Listed in the log; the next copy puts it back
+  if the PC still has it.
 - **no checksum yet** (copied before checksums existed, or changed since) - its checksum is recorded now and
   checked from the next Verify on.
 

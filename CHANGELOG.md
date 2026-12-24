@@ -10,6 +10,8 @@
 - **Copies finish sooner**: checksums are taken while the copy runs instead of in a second pass after it. A first copy of
   27 GB (5,528 files) to a USB SSD went from 10 min 58 s to 9 min 7 s. The copy itself is still robocopy, one file at
   a time: several at once was tried and made the same USB SSD about 20% slower.
+- Fixed: **Verify drive** said "verified ok" when backed-up files were missing from the drive. It now lists them and
+  reports a problem.
 
 ## 0.13.0 - not released, part of 0.14.0
 

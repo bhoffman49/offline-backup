@@ -1070,8 +1070,13 @@ begin
       crCancelled: Line := 'verify cancelled.';
       crSkipped: Line := T.Engine.SkipReason + '.';
     else
-      Line := 'verify found ' + IntToStr(P.Errors) + ' bad or unreadable file(s) - see the log. ' +
-        'They are copied again at the next copy.';
+      if (P.Errors > 0) and (P.Missing > 0) then
+        Line := 'verify found ' + FormatFloat('#,##0', P.Errors) + ' bad or unreadable and ' +
+          FormatFloat('#,##0', P.Missing) + ' missing file(s) - see the log. '
+      else if P.Missing > 0 then
+        Line := 'verify found that ' + FormatFloat('#,##0', P.Missing) + ' file(s) are missing from the drive - see the log. '
+      else Line := 'verify found ' + FormatFloat('#,##0', P.Errors) + ' bad or unreadable file(s) - see the log. ';
+      Line := Line + 'The next copy puts them back, if the PC still has them.';
     end
   else
     case T.CopyResult of
@@ -1130,6 +1135,7 @@ begin
   begin
     if T.CopyResult = crOk then SetStatus(T.DriveLabel + ': verified ok - every file matches')
     else if T.CopyResult = crCancelled then SetStatus(T.DriveLabel + ': verify cancelled')
+    else if T.CopyResult = crSkipped then SetStatus(T.DriveLabel + ': nothing to verify')
     else SetStatus(T.DriveLabel + ': verify found problems - see the Log view');
   end
   else if T.Restoring then

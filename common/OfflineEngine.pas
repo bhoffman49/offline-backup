@@ -204,6 +204,7 @@ type
     HashSecondsLeft: Integer;    // -1 while not known
     // a Verify run: FilesDone = files read, Errors = files that do not match their checksum (or could not be
     // read), Skipped = files that had no checksum yet and got one now
+    Missing: Integer;            // Verify: files with a recorded checksum that are not on the drive any more
     Verifying: Boolean;
     Restoring: Boolean;          // a Restore run: files go from the drive to the PC
     // a CheckMd5 run: Errors = bad or unreadable, Skipped = missing
@@ -681,8 +682,8 @@ begin
     Exit(Format('Checked: %d (%s)     Bad: %d     Missing: %d     Tot: %d (%s)',
       [P.FilesDone, FormatSize(P.FilesDoneBytes), P.Errors, P.Skipped, P.FilesTotal, FormatSize(P.BytesTotal)]));
   if P.Verifying then
-    Exit(Format('Checked: %d (%s)     Bad: %d     New checksums: %d     Tot: %d (%s)',
-      [P.FilesDone, FormatSize(P.FilesDoneBytes), P.Errors, P.Skipped, P.FilesTotal, FormatSize(P.BytesTotal)]));
+    Exit(Format('Checked: %d (%s)     Bad: %d     Missing: %d     New checksums: %d     Tot: %d (%s)',
+      [P.FilesDone, FormatSize(P.FilesDoneBytes), P.Errors, P.Missing, P.Skipped, P.FilesTotal, FormatSize(P.BytesTotal)]));
   Result := Format('Done: %d (%s)     Err: %d (%s)     Skipped: %d (%s)     Tot: %d (%s)',
     [P.FilesDone, FormatSize(P.FilesDoneBytes), P.Errors, FormatSize(P.ErrorBytes), P.Skipped,
      FormatSize(P.SkippedBytes), P.FilesTotal, FormatSize(P.BytesTotal)]);
@@ -3004,10 +3005,23 @@ var
   end;
 
 begin
-  if (Length(FCopied) = 0) and (Length(Plan.DeleteFiles) = 0) and (Length(Plan.DeleteDirs) = 0) then Exit;
   ListFile := FDrive + ChecksumDir + '\' + Folder + '.crc';
   SrcRoot := NoTrailingSlash(Src) + '\';
   DestRoot := NoTrailingSlash(Dest) + '\';
+  if (Length(FCopied) = 0) and (Length(Plan.DeleteFiles) = 0) and (Length(Plan.DeleteDirs) = 0) then
+  begin
+    // nothing changed - unless a file is gone from the drive and from the PC: its line has to go, or Verify drive
+    // would call it missing for ever
+    Gone := False;
+    Old := LoadCrcList(ListFile);
+    for I := 0 to High(Old) do
+      if not FileStamp(DestRoot + Old[I].Rel, DSize, DTime) then
+      begin
+        Gone := True;
+        Break;
+      end;
+    if not Gone then Exit;
+  end;
   Added := nil;
   if FSettings.RecordChecksums then HashCopied
   else if Length(FCopied) > 0 then
@@ -3047,7 +3061,7 @@ begin
     for J := 0 to High(DelDirs) do
       if Copy(Old[I].Key, 1, Length(DelDirs[J])) = DelDirs[J] then Gone := True;
     if FindCrc(DelFiles, Old[I].Key) >= 0 then Gone := True;
-    if Gone or (FindCrc(Added, Old[I].Key) >= 0) then Continue;
+    if Gone or (FindCrc(Added, Old[I].Key) >= 0) or not FileStamp(DestRoot + Old[I].Rel, DSize, DTime) then Continue;
     New[N] := Old[I];
     Inc(N);
   end;
@@ -3105,6 +3119,8 @@ begin
 end;
 
 function TOfflineCopy.Verify: TCopyResult;
+const
+  MaxMissingLines = 100;         // in the log, per folder
 type
   TFound = record
     Rel: string;
@@ -3118,7 +3134,8 @@ var
   Crc: Cardinal;
   Md5: string;
   Size, Time: Int64;
-  I, J, K, Good, Bad, Recorded, NewCount, Threads: Integer;
+  I, J, K, Good, Bad, Recorded, NewCount, Threads, Gone: Integer;
+  Seen: array of Boolean;        // per line of the checksum list: its file is on the drive
   Total: Int64;
   Run: TDriveRun;
   Names: string;
@@ -3175,7 +3192,9 @@ begin
     Dirs := nil;
     Total := 0;
     for I := 0 to High(FInfo.Sources) do
-      if IsDir(FDrive + MirrorFolder(FInfo.Sources[I])) then
+      // ... or was: with its checksum list still there, its files are missing
+      if IsDir(FDrive + MirrorFolder(FInfo.Sources[I])) or
+        PathExists(FDrive + ChecksumDir + '\' + MirrorFolder(FInfo.Sources[I]) + '.crc') then
       begin
         SetLength(Folders, Length(Folders) + 1);
         Folders[High(Folders)] := FInfo.Sources[I];
@@ -3202,8 +3221,15 @@ begin
         IntToStr(Length(Folders)) + ')';
       Report;
       Old := LoadCrcList(FDrive + ChecksumDir + '\' + MirrorFolder(Folders[I]) + '.crc');
-      SetLength(New, Length(Files[I]));
+      SetLength(New, Length(Files[I]) + Length(Old));
       NewCount := 0;
+      SetLength(Seen, Length(Old));
+      for J := 0 to High(Seen) do Seen[J] := False;
+      for J := 0 to High(Files[I]) do
+      begin
+        K := FindCrc(Old, UpperCase(Files[I][J].Rel));
+        if K >= 0 then Seen[K] := True;
+      end;
       // the folder's files are read several at once (past the Windows cache) and tallied here in order
       SetLength(Paths, Length(Files[I]));
       SetLength(Sizes, Length(Files[I]));
@@ -3273,14 +3299,35 @@ begin
       // a cancelled folder keeps its old list; files no longer on the drive drop out of a finished one
       if not FCancelled then
       begin
+        // files the list has and the drive has not. Their lines stay, so they are missing at the next Verify too - until
+        // a copy puts them back, or (when the PC does not have them either) takes their lines out
+        Gone := 0;
+        for J := 0 to High(Old) do
+          if not Seen[J] then
+          begin
+            New[NewCount] := Old[J];
+            Inc(NewCount);
+            Inc(Gone);
+            if Gone <= MaxMissingLines then Log('  MISSING: ' + MirrorFolder(Folders[I]) + '\' + Old[J].Rel);
+          end;
+        if Gone > MaxMissingLines then
+          Log(Format('  ... and %d more missing from %s', [Gone - MaxMissingLines, MirrorFolder(Folders[I])]));
+        Inc(FProgress.Missing, Gone);
         SetLength(New, NewCount);
         if not SaveCrcList(FDrive + ChecksumDir + '\' + MirrorFolder(Folders[I]) + '.crc', New) or
+           IsDir(ParentDir(FDrive + MirrorFolder(Folders[I]))) and
            not SaveMd5File(FDrive + MirrorFolder(Folders[I]) + '.md5', Folders[I].Name, New) then
           Log('  ' + Folders[I].Name + ': could not save its checksums');
       end;
     end;
     if FCopyStarted > 0 then FProgress.Speed := Round(FProgress.BytesCopied / Seconds(FCopyStarted));
     Report;
+    if not FCancelled and (FProgress.FilesTotal = 0) and (FProgress.Missing = 0) then
+    begin
+      SkipReason := 'there are no backed-up files on the drive to check';
+      Log(DriveTag + ': ' + SkipReason);
+      Exit(crSkipped);
+    end;
 
     Names := '';
     for I := 0 to High(Folders) do
@@ -3298,11 +3345,15 @@ begin
       Run.Result := 'verify cancelled';
       Result := crCancelled;
     end
-    else if Bad > 0 then
+    else if (Bad > 0) or (FProgress.Missing > 0) then
     begin
-      Log(Format('%s: verify found %d bad or unreadable file(s) - see above. %d ok, %d had no checksum yet and got one.',
-        [DriveTag, Bad, Good, Recorded]));
-      Run.Result := 'verify: ' + IntToStr(Bad) + ' bad';
+      Log(Format('%s: verify found %d bad or unreadable and %d missing file(s) - see above. %d ok, %d had no checksum yet ' +
+        'and got one.', [DriveTag, Bad, FProgress.Missing, Good, Recorded]));
+      if FProgress.Missing > 0 then Log('  the next copy puts back the missing files that are still on the PC');
+      Run.Result := 'verify: ';
+      if Bad > 0 then Run.Result := Run.Result + IntToStr(Bad) + ' bad';
+      if (Bad > 0) and (FProgress.Missing > 0) then Run.Result := Run.Result + ', ';
+      if FProgress.Missing > 0 then Run.Result := Run.Result + IntToStr(FProgress.Missing) + ' missing';
       Result := crFailed;
     end
     else

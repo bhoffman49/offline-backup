@@ -217,3 +217,57 @@ begin
   Check((Pos('damaged', H.LogText) > 0) and not FileExists(Target + '\Docs\empty\Docs\sub\c.txt') and
     (Pos('.offline-restore', TreeText(Target + '\')) = 0), '... the damaged one is not restored, no temporary files left');
 end;
+
+{ Verify drive notices files that are gone from the drive, and a copy clears it up }
+procedure TestMissing;
+var
+  S: TBackupSettings;
+  Info: TDriveInfo;
+  D, Src, M: string;
+  R: TCopyResult;
+begin
+  WriteLn('--- files missing from the drive');
+  D := Work + 'FAKEDRIVE10\';
+  Src := Work + 'miss\Docs';
+  M := D + SourceLetter(Work) + '-mirror\Docs\';
+  WriteFile(Src + '\a.txt', 'a');
+  WriteFile(Src + '\b.txt', 'b');
+  WriteFile(Src + '\sub\c.txt', 'c');
+  S := Settings;
+  S.Sources := nil;
+  S.Exclude := nil;
+  S.RecordChecksums := True;
+  ForceDirectories(D);
+  Info := NewDriveInfo('OFFLINE-T', 'missing test');
+  Info.HasList := True;
+  SetLength(Info.Sources, 1);
+  Info.Sources[0].Path := Src;
+  Info.Sources[0].Name := 'Docs';
+  Info.Sources[0].Enabled := True;
+  WriteDriveInfo(D, Info);
+  Check(RunVerifyOn(D) = crSkipped, 'nothing copied yet: nothing to verify, not "ok"');
+  H.PreviewAnswer := True;
+  Check((RunWithPreview(S, D) = crOk) and (RunVerifyOn(D) = crOk) and (H.Last.Missing = 0), 'copied and verified');
+  DeleteFile(M + 'b.txt');
+  H.LogText := '';
+  R := RunVerifyOn(D);
+  Check((R = crFailed) and (H.Last.Missing = 1) and (H.Last.Errors = 0) and (Pos('MISSING: ', H.LogText) > 0) and
+    (LastRun(D).Result = 'verify: 1 missing'), 'one deleted file is found (' + LastRun(D).Result + ')');
+  R := RunVerifyOn(D);
+  Check((R = crFailed) and (H.Last.Missing = 1), '... and the next time too');
+  Check((RunWithPreview(S, D) = crOk) and FileExists(M + 'b.txt') and (RunVerifyOn(D) = crOk), 'a copy puts it back');
+  DeleteFile(M + 'b.txt');
+  DeleteFile(Src + '\b.txt');
+  Check((RunVerifyOn(D) = crFailed) and (RunWithPreview(S, D) = crOk) and (RunVerifyOn(D) = crOk),
+    'gone from the PC as well: forgotten at the next copy');
+  // the whole mirror gone, only the checksum list left
+  DeleteFile(M + 'a.txt');
+  DeleteFile(M + 'sub\c.txt');
+  RemoveDir(M + 'sub');
+  RemoveDir(M);
+  DeleteFile(D + SourceLetter(Work) + '-mirror\Docs.md5');
+  RemoveDir(D + SourceLetter(Work) + '-mirror');
+  R := RunVerifyOn(D);
+  Check((R = crFailed) and (H.Last.Missing = 2) and (H.Last.FilesTotal = 0), 'everything deleted: all of it is missing');
+  Check((RunWithPreview(S, D) = crOk) and FileExists(M + 'sub\c.txt') and (RunVerifyOn(D) = crOk), '... and copied again');
+end;
