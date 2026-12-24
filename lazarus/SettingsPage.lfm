@@ -297,7 +297,7 @@ object FrameSettings: TFrameSettings
         Anchors = [akTop, akLeft, akRight]
         AutoSize = False
         Caption =
-          'Off: a copy ends sooner (on a first copy, much sooner), and Verify drive adds the missing checksums ' +
+          'They are taken while the copy runs, so it takes little or no longer. Off: Verify drive adds them ' +
           'later.'
         WordWrap = True
       end

@@ -427,6 +427,15 @@ end;
 
 { Recording checksums after a copy and Verify drive: two fake drives get the same copy, one with 1 worker and one
   with 8; their checksum lists must be the same, and Verify must find the same bad files }
+function LineCount(const S: string): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 1 to Length(S) do
+    if S[I] = #10 then Inc(Result);
+end;
+
 procedure TestParallelDrive(const Dir: string);
 var
   S: TBackupSettings;
@@ -444,7 +453,9 @@ begin
   SetUpDrive(DA, S);
   SetUpDrive(DB, S);
   HashThreadsOverride := 1;
+  EarlySumsOff := True;
   RA := RunCopyOn(S, DA, True);
+  EarlySumsOff := False;
   HashThreadsOverride := ManyThreads;
   RB := RunCopyOn(S, DB, True);
   HashThreadsOverride := 0;
@@ -454,9 +465,9 @@ begin
   Md5A := WithoutLines(ReadUtf8(DA + L + '-mirror\p.md5'), '; ');
   Md5B := WithoutLines(ReadUtf8(DB + L + '-mirror\p.md5'), '; ');
   Check((RA = crOk) and (RB = crOk) and (CrcA <> '') and (CrcA = CrcB) and (Md5A <> '') and (Md5A = Md5B) and
-    (Pos(#9 + Copy(ParName(150), 3, MaxInt), CrcB) > 0) and (H.LastHash.HashFiles = ParFiles),
-    'copies with 1 and ' + IntToStr(ManyThreads) + ' workers record the same checksums (' +
-    IntToStr(H.LastHash.HashFiles) + ' files)');
+    (Pos(#9 + Copy(ParName(150), 3, MaxInt), CrcB) > 0) and (LineCount(CrcB) >= ParFiles),
+    'copies with 1 and ' + IntToStr(ManyThreads) + ' workers, after and during the copy, record the same checksums (' +
+    IntToStr(LineCount(CrcB)) + ' lines)');
   // the drive holds p\..., so ParName's 'p\' is the mirror folder's own name
   SpoilFile(DA + L + '-mirror\' + ParName(30));
   SpoilFile(DB + L + '-mirror\' + ParName(30));
@@ -479,6 +490,63 @@ begin
   CrcB := ReadUtf8(DB + '_checksums\' + L + '-mirror\p.crc');
   Check((CrcA = CrcB) and (Pos(#9 + Copy(ParName(30), 3, MaxInt), CrcB) = 0) and
     (Pos(#9 + Copy(ParName(31), 3, MaxInt), CrcB) > 0), '... and leaves the same checksum lists');
+end;
+
+{ The checksums taken while robocopy copies: right, and only given out for a file that has not changed since }
+procedure TestEarlySums;
+var
+  E: TEarlySums;
+  Items: TPreviewItems;
+  C: TCrcEntry;
+  Root: string;
+  I: Integer;
+  Size, Time: Int64;
+
+  procedure Stamp(const Name: string);
+  var
+    F: THandle;
+    FD: TWin32FindDataW;
+  begin
+    F := FindFirstFileW(PWideChar(Root + Name), FD);
+    Windows.FindClose(F);
+    Size := FD.nFileSizeLow;
+    Time := Int64(FD.ftLastWriteTime.dwLowDateTime) or (Int64(FD.ftLastWriteTime.dwHighDateTime) shl 32);
+  end;
+
+begin
+  WriteLn('--- checksums during the copy');
+  Root := Work + 'early\';
+  ForceDirectories(Root);
+  WriteFileW(Root + 'a.txt', '123456789');
+  WriteFile(Root + 'sub\b.txt', 'b');
+  WriteFile(Root + 'c.txt', 'not copied');
+  SetLength(Items, 4);
+  for I := 0 to 3 do Items[I].Kind := pkAdd;
+  Items[0].Rel := 'a.txt';
+  Items[1].Rel := 'sub\b.txt';
+  Items[2].Rel := 'c.txt';
+  Items[2].Kind := pkDelete;
+  Items[3].Rel := 'gone.txt';
+  for I := 0 to 3 do Items[I].Size := 9;
+  E := TEarlySums.Create(Root, Items);
+  Sleep(500);
+  Check(E.Finish(5000), 'finishes');
+  Stamp('a.txt');
+  Check(E.Find('A.TXT', Size, Time, C) and (IntToHex(C.Crc, 8) = 'CBF43926') and
+    SameText(C.Md5, '25f9e794323b453885f5181f1b624d0b'), 'a file''s CRC32 and MD5 (' + IntToHex(C.Crc, 8) + ' ' + C.Md5 + ' ' +
+    IntToStr(Size) + ' bytes)');
+  Check(not E.Find('a.txt', Size, Time + 1, C) and not E.Find('a.txt', Size + 1, Time, C), 'not when it changed since');
+  Stamp('sub\b.txt');
+  Check(E.Find('sub\b.txt', Size, Time, C), 'a file in a subfolder');
+  Stamp('c.txt');
+  Check(not E.Find('c.txt', Size, Time, C) and not E.Find('gone.txt', 9, Time, C), 'nothing for files not copied or gone');
+  E.Free;
+  E := TEarlySums.Create(Root, Items);
+  E.Free;
+  Check(True, 'can be dropped at once');
+  E := TEarlySums.Create(Root, nil);
+  Check(E.Finish(0) and not E.Find('a.txt', 9, 0, C), 'nothing to copy is fine');
+  E.Free;
 end;
 
 { Paths over Windows' old 260-character limit, and a drive's hidden system folders: making a list, the MD5 check, and a

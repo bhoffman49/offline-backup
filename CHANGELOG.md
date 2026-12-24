@@ -7,6 +7,9 @@
   - A preview comes first. Files that are on the PC in another version are left alone unless you tick Replace.
   - Each file is checked against its recorded checksum before it takes its place. A damaged one is not restored.
   - Nothing is ever written to the OFFLINE drive, and cancelling never leaves half a file.
+- **Copies finish sooner**: checksums are taken while the copy runs instead of in a second pass after it. A first copy of
+  27 GB (5,528 files) to a USB SSD went from 10 min 58 s to 9 min 7 s. The copy itself is still robocopy, one file at
+  a time: several at once was tried and made the same USB SSD about 20% slower.
 
 ## 0.13.0 - not released, part of 0.14.0
 

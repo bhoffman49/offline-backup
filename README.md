@@ -93,6 +93,7 @@ common\
   Ribbon.pas           the main window's tabs and commands (drawn the same in VCL and LCL). A command stands in for a
                        button of its page: it shows that button's text and state, and a click clicks the button
   InWindow.pas         shows a form (the preview, a backup folder) as a page inside the main window
+  EarlySums.inc        taking the checksums while robocopy copies (part of OfflineEngine)
   RestoreEngine.inc    restoring files: restore points, ticks, search, preview, copy and check (part of OfflineEngine)
   RestorePage.pas      the Restore tab (built in code, the same in VCL and LCL)
   HelpPage.pas         the Help tab, and opening the user guide the exe carries (help\OfflineBackup-Help.html)
@@ -250,7 +251,9 @@ until a Verify has recorded one.
 Each copied file's **CRC32 and MD5** are recorded on the drive in `_checksums\<letter>-mirror\<name>.crc` (one
 line per file: CRC32, size, last-write time, MD5, path), computed in the same read. The MD5s also go to
 `<letter>-mirror\<name>.md5` next to each backup folder - the usual `md5 *path` format (with an ExactFile-style
-header), so ExactFile, md5sum and similar tools can check a drive without this app. It is taken from the source right after the copy, and only kept if the
+header), so ExactFile, md5sum and similar tools can check a drive without this app. It is taken from the source while
+robocopy copies - each file is read just ahead of it, so robocopy then finds it in Windows' cache - or right after the
+copy for files robocopy got to first. It is only kept if the
 source still has the size and time the drive copy has. Files robocopy deletes leave the list; a removed folder's
 list goes with it.
 
@@ -285,8 +288,8 @@ make it seek). Results, logs and reports are in list order either way. While the
 now are listed under the drive list, each with its own bar; the MD5 check's Summary tab then says how long it took
 and how fast the files were read.
 
-**Record checksums after each copy** (Settings > Safety and archive, on by default): after a folder is copied, its copied files are read again from the source for their checksums.
-On a first copy that is the whole backup, so it takes a while. Switched off, copies end sooner, but the files just
+**Record checksums after each copy** (Settings > Safety and archive, on by default): the checksums of the copied files are recorded on the drive.
+They are taken while the copy runs, so it takes little or no longer. Switched off, the files just
 copied have no checksum yet: moves of them aren't detected (they are copied again), they aren't in the `.md5` files,
 and Verify drive has nothing to compare them with. The end of the run says so; the next **Verify drive** records
 their checksums, so nothing is lost for good.

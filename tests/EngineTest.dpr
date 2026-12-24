@@ -1058,7 +1058,9 @@ begin
   SetUpDrive(Drive, Settings);
 
   WriteLn('--- first copy');
+  EarlySumsOff := True;          // so there is something to report after the copy
   R := RunCopy(False);
+  EarlySumsOff := False;
   Check(R = crOk, 'first copy ok (' + CopyResultText(R) + ')');
   Check((LastRun(Drive).Result = 'ok') and (LastRun(Drive).Bytes = H.Last.FilesDoneBytes) and
     (LastRun(Drive).Folders = 'One, Two, Many'), 'run recorded in the drive map (' + DriveRunText(LastRun(Drive)) + ')');
@@ -1132,6 +1134,7 @@ begin
   TestParallel;
   TestNoArchive;
   TestArchiveFolders;
+  TestEarlySums;
   TestRestore;
 
   WriteLn('--- formatting');

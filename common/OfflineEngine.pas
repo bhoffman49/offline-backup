@@ -19,7 +19,7 @@ unit OfflineEngine;
   Drives used by 0.10 and older have <drive>\_versions\<yyyy-mm-dd_hhnn>\ instead (and test builds of 0.11 made
   <drive>\Archive_MMDDYY\); each such set is moved into the archive of its day at the next copy.
   Each copied file's CRC32 and MD5 are recorded in <drive>\_checksums\<letter>-mirror\<name>.crc (taken from the
-  source just after the copy), and the MD5s also go to <drive>\<letter>-mirror\<name>.md5 in the usual
+  source while robocopy copies - EarlySums.inc - or just after), and the MD5s also go to <drive>\<letter>-mirror\<name>.md5 in the usual
   "md5 *path" format, so other tools (ExactFile, md5sum) can check the drive too. Verify re-reads every file on the
   drive, past the Windows cache, and compares - so a drive that has sat in a drawer can be checked without the PC's
   folders. CheckMd5 checks the files listed in any .md5 file - or any other checksum list Digests can read (.sha1,
@@ -252,6 +252,7 @@ type
     FCopyStarted: TDateTime;
     FInfo: TDriveInfo;           // the drive map, read at the start of Run
     FList: TBackupSourceArray;   // the folders this drive backs up (from its drive map)
+    FEarly: TObject;             // TEarlySums: the checksums taken while the folder was copied, or nil
     FCopied: TPathList;          // source paths robocopy copied in the folder just done (for the checksums)
     FLastReport: DWORD;
     FHashStarted: TDateTime;
@@ -321,6 +322,7 @@ type
     RestoreReplace: Boolean;     // set by OnPreview: also replace the files that are on the PC in another version
     RestoreChecked: Integer;     // after Restore: files that matched the checksum recorded for them
     constructor Create(const Settings: TBackupSettings; const DriveRoot, DriveLabel: string);
+    destructor Destroy; override;
     function Run: TCopyResult;
     // re-reads every file of the drive's folders and checks it against its recorded CRC32; files without one get
     // one. crOk: all fine, crFailed: bad or unreadable files (listed in the log)
@@ -401,6 +403,42 @@ function PreviewWarningText(const P: TCopyPreview): string;
 function ArchiveFolderName(When: TDateTime): string;
 // is this the name of a day's folder in ARCHIVE ('112326')? When: its day
 function IsArchiveName(const S: string; out When: TDateTime): Boolean;
+type
+  // a line of a checksum list (_checksums\...crc)
+  TCrcEntry = record
+    Key: string;                 // UpperCase(Rel), the sort and search key
+    Rel: string;                 // path inside the drive folder: 'sub\file.txt'
+    Crc: Cardinal;
+    Md5: string;                 // '' in lists made before MD5s were kept - Verify fills it in
+    Size, Time: Int64;
+  end;
+  TCrcList = array of TCrcEntry;
+
+  { Takes the checksums of the files robocopy is about to copy, just ahead of it (EarlySums.inc) }
+  TEarlySums = class
+  private
+    FRoot: string;
+    FRels: TPathList;            // the files in robocopy's order
+    FStart: array of Int64;      // bytes of the files before each one
+    FFound: TCrcList;            // per file its checksums (Key '' = none); sorted once Finish is True
+    FWork: TParallelWork;
+    FWindow: Int64;
+    FWritten: Int64;             // how much robocopy has written (set by the engine's thread)
+    FCopyDone, FAbort: Boolean;
+    procedure ReadItem(Worker, Index: Integer);
+    procedure Bytes(N: Int64);
+  public
+    constructor Create(const SrcRoot: string; const Items: TPreviewItems);
+    destructor Destroy; override;
+    procedure Written(Total: Int64);
+    function Finish(Ms: DWORD): Boolean;
+    procedure Abort;
+    function Find(const Rel: string; Size, Time: Int64; out E: TCrcEntry): Boolean;
+  end;
+
+var
+  EarlySumsOff: Boolean = False;   // tests only: all checksums after the copy, as before 0.14
+
 // Restore (RestoreEngine.inc). The points: the newest copy first, then the archives, newest day first
 function RestorePoints(const Root: string): TRestorePoints;
 function ListDriveFolder(const Root, Point, Rel: string): TDriveItems;   // folders first; Rel '' = the backup folders
@@ -1692,16 +1730,6 @@ begin
   Time := Int64(FD.ftLastWriteTime.dwLowDateTime) or (Int64(FD.ftLastWriteTime.dwHighDateTime) shl 32);
 end;
 
-type
-  TCrcEntry = record
-    Key: string;                 // UpperCase(Rel), the sort and search key
-    Rel: string;                 // path inside the drive folder: 'sub\file.txt'
-    Crc: Cardinal;
-    Md5: string;                 // '' in lists made before MD5s were kept - Verify fills it in
-    Size, Time: Int64;
-  end;
-  TCrcList = array of TCrcEntry;
-
 procedure SortCrcList(var L: TCrcList; Lo, Hi: Integer);
 var
   I, J: Integer;
@@ -2042,6 +2070,12 @@ begin
   FTempDir := TempDir + 'offline-copy-' + IntToStr(GetCurrentProcessId) + '-';
 end;
 
+destructor TOfflineCopy.Destroy;
+begin
+  FEarly.Free;
+  inherited Destroy;
+end;
+
 procedure TOfflineCopy.Cancel;
 begin
   FCancelled := True;
@@ -2059,6 +2093,8 @@ begin
   AppendLogLine(FSettings.LogFile, Msg);
   if Assigned(FOnLog) then FOnLog(Msg);
 end;
+
+{$I EarlySums.inc}
 
 { robocopy options shared by the dry run and the real copy:
   /MIR mirror  /XJ skip junctions  /XD skip half-finished pulls and the excluded folders  /FFT tolerant timestamps
@@ -2455,7 +2491,7 @@ begin
 end;
 
 const
-  SpeedSamples = 6;      // speed is averaged over the last 5 seconds (one sample a second)
+  SpeedSamples = 11;     // speed is averaged over the last 5 seconds (two samples a second)
 
 { Fills in the time-based fields of FProgress and passes it to OnProgress }
 procedure TOfflineCopy.Report;
@@ -2512,6 +2548,8 @@ begin
   H := StartRobocopy(RoboArgs(Src, Dest) + ' /NJH /R:2 /W:5 "/UNILOG:' + RunLog + '"');
   if H = 0 then raise Exception.Create('could not start robocopy');
   FProcess := H;
+  FreeAndNil(FEarly);
+  if FSettings.RecordChecksums and not EarlySumsOff then FEarly := TEarlySums.Create(NoTrailingSlash(Src) + '\', Plan.Items);
   BytesBefore := FProgress.BytesCopied;
   Pos := 0;
   Pending := '';
@@ -2526,7 +2564,7 @@ begin
   ErrBytes := 0;
   try
     repeat
-      Finished := WaitForSingleObject(H, 1000) = WAIT_OBJECT_0;
+      Finished := WaitForSingleObject(H, 500) = WAIT_OBJECT_0;
       Chunk := ReadUnicodeFrom(RunLog, Pos);
       if Chunk <> '' then
       begin
@@ -2571,6 +2609,7 @@ begin
       begin
         FProgress.BytesCopied := BytesBefore + Int64(Io.WriteTransferCount);
         Writes := Io.WriteTransferCount;
+        if FEarly <> nil then TEarlySums(FEarly).Written(Int64(Writes));
         if Samples = SpeedSamples then
         begin
           Move(SampleBytes[1], SampleBytes[0], (SpeedSamples - 1) * SizeOf(UInt64));
@@ -2600,6 +2639,10 @@ begin
     FProcess := 0;
     CloseHandle(H);
   end;
+  // a file still being read for its checksums is finished first (nearly always there is none)
+  if FEarly <> nil then
+    while not TEarlySums(FEarly).Finish(200) do
+      if FCancelled then TEarlySums(FEarly).Abort else Report;
   if not FCancelled then
   begin
     // whatever the plan listed but robocopy neither copied nor failed on was skipped (e.g. deleted from G: meanwhile)
@@ -2882,14 +2925,14 @@ var
   Gone: Boolean;
   Sizes: array of Int64;        // of the copied files, for the progress
 
-  { Reads each copied file again from the source for its CRC32 and MD5 - into Added. Several files are read at once
-    (through the Windows cache, as before) and added in list order. }
+  { The CRC32 and MD5 of each copied file - into Added. Most were taken while robocopy copied (FEarly); the others are
+    read again from the source, several at once, and added in list order. }
   procedure HashCopied;
   var
     I, Threads: Integer;
     Paths: TPathList;
+    E: TCrcEntry;
   begin
-    FProgress.Status := 'Recording checksums for ' + FProgress.Folder + ' (' + IntToStr(Length(FCopied)) + ' files)';
     // how much there is to read, so the window can show how far it is and how long it will take
     FProgress.Hashing := True;
     FProgress.HashFiles := 0;
@@ -2903,10 +2946,28 @@ var
     begin
       Sizes[I] := 0;
       if not SameText(Copy(FCopied[I], 1, Length(SrcRoot)), SrcRoot) then Continue;
-      if FileStamp(FCopied[I], SSize, STime) then Sizes[I] := SSize;
+      if FileStamp(FCopied[I], SSize, STime) then
+      begin
+        Sizes[I] := SSize;
+        Rel := Copy(FCopied[I], Length(SrcRoot) + 1, MaxInt);
+        if (FEarly <> nil) and TEarlySums(FEarly).Find(Rel, SSize, STime, E) and
+           FileStamp(DestRoot + Rel, DSize, DTime) and (SSize = DSize) and SameFileTime(STime, DTime) then
+        begin
+          SetLength(Added, Length(Added) + 1);
+          Added[High(Added)] := CrcEntry(Rel, E.Crc, E.Md5, DSize, DTime);
+          Sizes[I] := -1;              // done, nothing to read
+          Continue;
+        end;
+      end;
       Inc(FProgress.HashFiles);
       Inc(FProgress.HashBytes, Sizes[I]);
     end;
+    if FProgress.HashFiles = 0 then
+    begin
+      FProgress.Hashing := False;
+      Exit;
+    end;
+    FProgress.Status := 'Recording checksums for ' + FProgress.Folder + ' (' + IntToStr(FProgress.HashFiles) + ' files)';
     // files outside the source folder are not read (size -1)
     SetLength(Paths, Length(FCopied));
     for I := 0 to High(FCopied) do
@@ -2953,6 +3014,7 @@ begin
     // switched off: nothing is read. The old entries of copied files still go (below), so a later Verify drive
     // records their checksums instead of calling them bad.
     FChecksumsSkipped := True;
+  FreeAndNil(FEarly);
   if FCancelled then Exit;
   SortCrcList(Added, 0, High(Added));
   // files robocopy deleted (and whole deleted folders) - their paths are on the drive
@@ -3865,6 +3927,7 @@ begin
         end;
         Rc := CopyWithProgress(Srcs[I].Name, Srcs[I].Path, Dest, Plans[I]);
         if not FCancelled and (Rc < 8) then RecordChecksums(MirrorFolder(Srcs[I]), Srcs[I].Path, Dest, Plans[I]);
+        FreeAndNil(FEarly);
         if FCancelled then
           Log('  ' + Srcs[I].Name + ': cancelled - the copy on the drive is incomplete')
         else if Rc >= 8 then
