@@ -38,6 +38,10 @@ the program opens the full user guide.
 
 ![Finished](docs/screenshots/04-finished.png)
 
+**Restore** gets files back, from the newest copy or from a day's archive. Tick what you want and choose where it goes:
+
+![Restore](docs/screenshots/09-restore.png)
+
 **MD5 check** reads the files back from the drive and checks them against their MD5 checksums:
 
 ![MD5 check](docs/screenshots/06-md5-check.png)
