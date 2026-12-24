@@ -76,6 +76,16 @@ object FormMain: TFormMain
         OnClick = ButtonDismountClick
         TabOrder = 2
       end
+      object ButtonVerify: TButton
+        Left = 8
+        Height = 30
+        Top = 174
+        Width = 130
+        Caption = 'Verify'
+        Enabled = False
+        OnClick = ButtonVerifyClick
+        TabOrder = 3
+      end
     end
     object PageBackup: TPageControl
       AlignWithMargins = True
@@ -132,7 +142,7 @@ object FormMain: TFormMain
             end
             item
               Caption = 'Last copy'
-              Width = 215
+              Width = 300
             end>
           ReadOnly = True
           RowSelect = True

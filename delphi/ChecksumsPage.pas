@@ -462,6 +462,8 @@ end;
 procedure TFrameChecksums.TimerTimer(Sender: TObject);
 var
   I: Integer;
+  Secs: Double;
+  S: string;
 begin
   if FJob = nil then
   begin
@@ -471,9 +473,17 @@ begin
   if FJob.BytesTotal > 0 then ProgressBar.Position := Round(FJob.BytesDone / FJob.BytesTotal * 1000);
   I := FJob.FileIndex;
   if not FJob.Cancelled and (I >= 0) and (I <= High(FJob.Files)) then
-    LabelStatus.Caption := Format('Reading file %s of %s (%s of %s):  %s', [FormatFloat('#,##0', I + 1),
+  begin
+    // the files' names are in the list above; this line says how it is going
+    Secs := (Now - FJob.Started) * 86400;
+    S := Format('Reading file %s of %s  (%s of %s)     Time so far: %s', [FormatFloat('#,##0', I + 1),
       FormatFloat('#,##0', Length(FJob.Files)), FormatSize(FJob.BytesDone), FormatSize(FJob.BytesTotal),
-      FJob.Files[I].RelName]);
+      FormatDuration(Trunc(Secs))]);
+    if (Secs >= 3) and (FJob.BytesDone > 0) then
+      S := S + ', about ' + FormatDuration(Round((FJob.BytesTotal - FJob.BytesDone) / (FJob.BytesDone / Secs))) +
+        ' left     ' + FormatSpeed(Round(FJob.BytesDone / Secs));
+    LabelStatus.Caption := S;
+  end;
   if FReading <> nil then FReading.ShowFiles('Reading the files for their checksums.', FJob.ReadingNow);
   if FThread.Finished then Finish;
 end;

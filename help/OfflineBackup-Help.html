@@ -141,6 +141,8 @@ settings in <code>OFFLINE-BACKUP.ini</code>.</p>
 <table><tr><th>On the PC</th><th>On the OFFLINE drive</th></tr>
 <tr><td><code>D:\Music</code></td><td><code>D-mirror\Music</code></td></tr>
 <tr><td><code>C:\Users\you\Documents</code></td><td><code>C-mirror\Documents</code></td></tr></table>
+<div class="note">A drive formatted as <b>FAT32</b> can't hold a file of 4 GB or more. The program says so when you set the drive up. NTFS and
+exFAT don't have that limit.</div>
 <div class="note">Use more than one drive if you can, for example <code>OFFLINE-A</code> and <code>OFFLINE-B</code>, and keep one
 somewhere else. Each has its own list of folders.</div>
 </section>
@@ -159,7 +161,7 @@ the drive are left alone.</p>
 <h2>The preview</h2>
 <p>Before anything on the drive changes, a preview opens in the window. It lists the files to add, update, move and delete, with
 counts and sizes. Click a line to see its files.</p>
-<ul><li><span class="btn">Copy</span> goes ahead.</li><li><span class="btn">Cancel</span> (or <kbd>Esc</kbd>) leaves the drive untouched.</li></ul>
+<ul><li><span class="btn">Copy</span> goes ahead. Nothing is copied until you click it.</li><li><span class="btn">Cancel</span> (or <kbd>Esc</kbd>) leaves the drive untouched.</li></ul>
 <p>The other tabs can't be used until you choose one of the two.</p>
 <div class="warn"><b>A red warning</b> means an unusual number of files would change or be deleted. If you didn't expect that,
 click <span class="btn">Cancel</span> and look at the folder on the PC first. It can be a sign of ransomware or of files deleted by mistake.</div>
@@ -189,7 +191,7 @@ archive has only the files that were replaced or deleted that day, not everythin
 you can untick single files in it.</li>
 <li>Don't know where a file was? Type part of its name next to <b>Find</b> and press <kbd>Enter</kbd>.</li>
 <li>Choose where the files go: a folder you pick, or back where they came from.</li>
-<li>Click <span class="btn">Restore</span>. A preview shows what is new on the PC and what is there already. Nothing has changed yet.</li></ol>
+<li>Click <span class="btn">Restore</span>. A preview shows what is new on the PC and what is there already. Nothing has changed yet: click <span class="btn">Restore</span> there to go ahead.</li></ol>
 <ul><li>Files that are on the PC in another version are left as they are, unless you tick <b>Replace the files that are on the PC in
 another version</b>. The preview says whether the one on the PC is newer or older. A replaced file is gone for good, so if you are
 not sure, restore to another folder and compare.</li>
@@ -203,13 +205,16 @@ an archive have no checksum to compare with.</li>
 
 <section id="verify">
 <h2>Verify drive</h2>
-<p><span class="btn">Verify drive</span> on the Drives tab reads every file back from the drive and compares it with the checksum recorded when it was
-copied. It doesn't need the original folders, so it works on any PC. Progress shows on the Backup tab.</p>
+<p><span class="btn">Verify</span> on the Backup tab reads every file back from the drive and compares it with the checksum recorded when it was
+copied. It also finds files that have gone missing. It doesn't need the original folders, so it works on any PC. With more than one
+drive plugged in, click the one you want in the list first. <span class="btn">Verify drive</span> on the Drives tab does the same.</p>
 <ul><li><b>OK</b>: the file is as it was when it was copied.</li>
 <li><b>Bad</b>: the file has changed or can't be read properly. It is listed in the log, and the next copy replaces it from the
 PC.</li>
 <li><b>Missing</b>: the file was backed up but isn't on the drive any more. The next copy puts it back, if the PC still has it.</li>
 <li><b>No checksum yet</b>: one is recorded now and checked from the next Verify on.</li></ul>
+<p>The <b>MD5 check</b> tab and the <b>Checksum Applet</b> are for checksum lists of any folder. To check a backup drive, use
+<span class="btn">Verify</span>.</p>
 <p>A bad file can mean the drive is wearing out. If you see more than one, replace the drive.</p>
 </section>
 
@@ -234,7 +239,10 @@ or sha1sum.</li>
 <li>Click <span class="btn">Make checksums</span>. The list is saved in the folder you chose.</li></ol>
 <p>Tick <b>Also make a checksum program</b> to put a small <code>checksum.exe</code> next to the list. It checks the files on any
 Windows PC with nothing installed. Double-click it and it says whether every file is OK.</p>
+<p>The program reads from the drive itself, not from what Windows remembers of files you just copied.</p>
 <p><span class="btn">Check the list</span> checks the new list straight away.</p>
+<div class="note">Make lists for the folders on your PC, not for the <code>-mirror</code> folders on an OFFLINE drive. The next copy makes
+those match the PC again, so it moves the list and <code>checksum.exe</code> to the archive.</div>
 </section>
 
 <section id="veracrypt">

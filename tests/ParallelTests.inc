@@ -408,6 +408,40 @@ begin
     IntToStr(E8) + ')');
 end;
 
+{ checksum.exe reads past the Windows cache, which only works in whole sectors: files that end on and next to them }
+procedure TestProgramBlocks;
+const
+  Sizes: array[0..9] of Integer = (0, 1, 511, 512, 4095, 4096, 12288, 1048576, 1048576 + 512, 2 * 1048576 + 4096);
+var
+  Dir: string;
+  O: TMakeOptions;
+  J: TChecksumJob;
+  I, E: Integer;
+begin
+  if (StubExe = '') or not FileExists(StubExe) then Exit;
+  Dir := Work + 'blocks\';
+  ForceDirectories(Dir);
+  for I := 0 to High(Sizes) do WriteFile(Dir + 'size' + IntToStr(Sizes[I]) + '.bin', StringOfChar(AnsiChar(65 + I), Sizes[I]));
+  O := Default(TMakeOptions);
+  O.Folder := Dir;
+  O.BaseName := 'prog';
+  O.Algo := haMD5;
+  O.Format := dfFSum;
+  O.MakeProgram := True;
+  O.IconFile := Work + 'test.ico';
+  J := TChecksumJob.Create(O, ScanFolder(Dir, True, O.BaseName));
+  try
+    J.StubFile := StubExe;
+    J.Run;
+    Check((J.Outcome = mkDone) and (Length(J.Files) = Length(Sizes)), 'files that end on a block edge: list made');
+  finally
+    J.Free;
+  end;
+  E := RunProgram(Dir + 'prog.exe', Work + 'blocks.txt', 1);
+  Check((E = 0) and (Pos('EVERY FILE APPEARS TO BE OK', ReadUtf8(Work + 'blocks.txt')) > 0),
+    '... and the checksum program reads them all (exit ' + IntToStr(E) + ')');
+end;
+
 // the lines of Text that start with two spaces (a run's per-file log lines - the others name the drive's folder)
 function FileLines(const Text: string): string;
 var
@@ -623,5 +657,6 @@ begin
   // the check above changed and removed files: start the program's test from fresh ones
   MakeParFiles(Dir);
   TestParallelProgram(Dir);
+  TestProgramBlocks;
   TestLongPaths;
 end;

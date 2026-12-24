@@ -10,8 +10,18 @@
 - **Copies finish sooner**: checksums are taken while the copy runs instead of in a second pass after it. A first copy of
   27 GB (5,528 files) to a USB SSD went from 10 min 58 s to 9 min 7 s. The copy itself is still robocopy, one file at
   a time: several at once was tried and made the same USB SSD about 20% slower.
+- **Verify** has a button on the Backup tab. It says what it has read, how fast and for how long, and counts missing files
+  from the start.
+- **The preview's Copy and Restore buttons** are at the top, and the page says that it is waiting for you.
+- **FAT32 drives**: the program says that they can't hold a file of 4 GB or more when you set one up, and names the files
+  that are too big before a copy.
+- **Checksum Applet**: shows the time so far, the time left and the speed. `checksum.exe` now reads from the drive itself, not
+  from what Windows still has in memory of files just copied.
 - Fixed: **Verify drive** said "verified ok" when backed-up files were missing from the drive. It now lists them and
   reports a problem.
+- Fixed: "dismounted - safe to unplug" stayed in the window after the drive was mounted again.
+- Fixed: a copy that only moved files to the archive ended with "already up to date".
+- Fixed: the Checksum Applet showed old icons in 16 colors, even if the icon file had a better one.
 
 ## 0.13.0 - not released, part of 0.14.0
 

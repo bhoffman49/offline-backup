@@ -49,7 +49,7 @@ object FormPreview: TFormPreview
     Height = 180
     Top = 108
     Width = 836
-    Anchors = [akTop, akLeft, akRight]
+    Anchors = [akTop, akLeft]
     Columns = <
       item
         Caption = 'On the drive'
@@ -86,7 +86,7 @@ object FormPreview: TFormPreview
     Height = 214
     Top = 316
     Width = 836
-    Anchors = [akTop, akLeft, akRight, akBottom]
+    Anchors = [akTop, akLeft]
     Columns = <
       item
         Caption = 'Change'
@@ -117,27 +117,27 @@ object FormPreview: TFormPreview
     Height = 19
     Top = 538
     Width = 836
-    Anchors = [akLeft, akBottom]
+    Anchors = [akTop, akLeft]
     Caption = 'Show this preview before every copy (otherwise only when files would be deleted or moved on the drive)'
     TabOrder = 2
   end
   object ButtonCopy: TButton
-    Left = 672
-    Height = 28
-    Top = 564
-    Width = 84
-    Anchors = [akRight, akBottom]
+    Left = 12
+    Height = 34
+    Top = 108
+    Width = 130
     Caption = 'Copy'
     Default = True
+    Font.Style = [fsBold]
     ModalResult = 1
+    ParentFont = False
     TabOrder = 3
   end
   object ButtonCancel: TButton
-    Left = 764
-    Height = 28
-    Top = 564
-    Width = 84
-    Anchors = [akRight, akBottom]
+    Left = 150
+    Height = 34
+    Top = 108
+    Width = 100
     Cancel = True
     Caption = 'Cancel'
     ModalResult = 2

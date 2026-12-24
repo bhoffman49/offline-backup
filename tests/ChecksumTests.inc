@@ -136,6 +136,71 @@ begin
   end;
 end;
 
+{ An old icon file: 32x32 in 16 colors (all black here) first, then 32x32 in millions of colors (all blue). The second
+  must be the one shown }
+procedure TestIconDepth;
+var
+  Ico: TBytes;
+  P, I: Integer;
+  Icon: HICON;
+  DC: HDC;
+  Bmp, Old: HGDIOBJ;
+  Screen: HDC;
+  C: COLORREF;
+
+  procedure Put(Value, Bytes: Integer);
+  begin
+    while Bytes > 0 do
+    begin
+      Ico[P] := Byte(Value and $FF);
+      Value := Value shr 8;
+      Inc(P);
+      Dec(Bytes);
+    end;
+  end;
+
+  procedure Entry(Colors, Bits, Size, Offset: Integer);
+  begin
+    Put(32, 1); Put(32, 1); Put(Colors, 1); Put(0, 1); Put(1, 2); Put(Bits, 2); Put(Size, 4); Put(Offset, 4);
+  end;
+
+  procedure Header(Bits: Integer);
+  var
+    K: Integer;
+  begin
+    Put(40, 4); Put(32, 4); Put(64, 4); Put(1, 2); Put(Bits, 2);
+    for K := 1 to 6 do Put(0, 4);
+  end;
+
+const
+  Size4 = 40 + 64 + 512 + 128;          // header, palette, picture, mask
+  Size32 = 40 + 4096 + 128;
+begin
+  SetLength(Ico, 6 + 32 + Size4 + Size32);
+  P := 0;
+  Put(0, 2); Put(1, 2); Put(2, 2);
+  Entry(16, 4, Size4, 38);
+  Entry(0, 32, Size32, 38 + Size4);
+  Header(4);
+  for I := 1 to (64 + 512 + 128) div 4 do Put(0, 4);
+  Header(32);
+  for I := 1 to 1024 do Put(Integer($FF0000FF), 4);     // blue, not see-through
+  for I := 1 to 32 do Put(0, 4);
+  Icon := IconHandle(Ico, 32);
+  DC := CreateCompatibleDC(0);
+  Screen := GetDC(0);
+  Bmp := CreateCompatibleBitmap(Screen, 32, 32);
+  ReleaseDC(0, Screen);
+  Old := SelectObject(DC, Bmp);
+  DrawIconEx(DC, 0, 0, Icon, 32, 32, 0, 0, DI_NORMAL);
+  C := GetPixel(DC, 16, 16);
+  SelectObject(DC, Old);
+  DeleteObject(Bmp);
+  DeleteDC(DC);
+  DestroyIcon(Icon);
+  Check((Icon <> 0) and (C = $FF0000), 'an icon file with 16 and millions of colors: the better one is shown');
+end;
+
 procedure TestMakeLists;
 var
   Dir, Ico: string;

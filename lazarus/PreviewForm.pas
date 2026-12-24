@@ -29,6 +29,7 @@ type
     FItems: TPreviewItems;
     FRestore: Boolean;            // files going to the PC, not a copy to the drive
     FNew: Integer;                // a restore: files that are not on the PC
+    FLayouts: Integer;            // how many times Resize has run
     FShown: array of Integer;     // indexes into FItems for the rows of ListFiles
     procedure ShowKind(Row: Integer);
     procedure PageShown(Sender: TObject);
@@ -66,7 +67,7 @@ begin
     if Length(P.Items) = 0 then
       F.LabelBanner.Caption := 'No files or folders need to be copied or deleted.'
     else
-      F.LabelBanner.Caption := 'Nothing on the drive has been changed yet. Click a line to see its files.';
+      F.LabelBanner.Caption := 'Nothing on the drive has been changed yet. Click Copy to go ahead, or a line in the list to see its files.';
     // the safety check and/or the folders whose archive is switched off (the text is the engine's)
     F.LabelWarning.Caption := PreviewWarningText(P);
     F.LabelWarning.Visible := F.LabelWarning.Caption <> '';
@@ -89,6 +90,7 @@ begin
       Item := F.ListSummary.Items.Add;
       if P.Restore and (K = pkAdd) then Item.Caption := 'New on the PC'
       else if P.Restore and (K = pkUpdate) then Item.Caption := 'Already there, in another version'
+      else if (K = pkDelete) and (P.NoArchive = '') then Item.Caption := PreviewKindText(K) + ' (moved to the archive)'
       else Item.Caption := PreviewKindText(K);
       Item.SubItems.Add(FormatFloat('#,##0', Count[K]));
       if K in [pkDirAdd, pkDirDelete, pkFolderRemove] then Item.SubItems.Add('-')
@@ -128,7 +130,7 @@ begin
   else LabelDrive.Caption := 'From ' + P.Drive + ' to ' + P.Target;
   if (FNew = 0) and (Other = 0) then
     LabelBanner.Caption := 'All these files are on the PC already. There is nothing to restore.'
-  else LabelBanner.Caption := 'Nothing on the PC has been changed yet. Click a line to see its files.';
+  else LabelBanner.Caption := 'Nothing on the PC has been changed yet. Click Restore to go ahead, or a line in the list to see its files.';
   if Other > 0 then
     LabelWarning.Caption := FormatFloat('#,##0', Other) + ' file(s) are on the PC in another version. They are left ' +
       'as they are, unless you tick Replace below. A replaced file is gone for good.';
@@ -156,25 +158,45 @@ begin
   ShowKind(ListSummary.ItemIndex);
 end;
 
-{ The summary starts right under the text when there is no warning. In a low window the summary gives up room, so the file list stays usable }
+{ From the top: the text, the warning if there is one, the buttons (up here, where they are seen first), the tick box and
+  the two lists. The summary is as high as its lines need, but the file list keeps at least a good third of the room }
 procedure TFormPreview.Resize;
 var
-  H, Gap, Bottom: Integer;
+  Y, H, W, Room, Gap, Layout: Integer;
+  R: TRect;
 begin
   inherited Resize;
   if (ListFiles = nil) or (ButtonCancel = nil) or (Parent = nil) then Exit;
-  Gap := LabelFiles.Height + 8;
-  // LCL does not move a hidden control along with the bottom edge, so without the tick box count from the buttons
-  if CheckAlways.Visible then Bottom := CheckAlways.Top else Bottom := ButtonCancel.Top;
-  if LabelWarning.Caption = '' then ListSummary.Top := LabelWarning.Top + 6
-  else ListSummary.Top := LabelWarning.Top + LabelWarning.Height + 4;
-  H := (Bottom - ListSummary.Top - Gap) div 2;
-  if H > MulDiv(180, PixelsPerInch, 96) then H := MulDiv(180, PixelsPerInch, 96);
-  if H < 40 then Exit;
-  ListSummary.Height := H;
-  LabelFiles.Top := ListSummary.Top + H + 6;
-  ListFiles.SetBounds(ListFiles.Left, ListSummary.Top + H + Gap + 2, ListFiles.Width,
-    Bottom - ListSummary.Top - H - Gap - 10);
+  // showing the lists can resize the page in the middle of this; the newer run then has it right
+  Inc(FLayouts);
+  Layout := FLayouts;
+  Gap := MulDiv(8, PixelsPerInch, 96);
+  Y := LabelWarning.Top + Gap div 2;
+  if LabelWarning.Caption <> '' then Y := LabelWarning.Top + LabelWarning.Height + Gap;
+  ButtonCopy.Top := Y;
+  ButtonCancel.Top := Y;
+  Inc(Y, ButtonCopy.Height + Gap);
+  if CheckAlways.Visible then
+  begin
+    CheckAlways.Top := Y;
+    Inc(Y, CheckAlways.Height + Gap);
+  end;
+  W := ClientWidth - 2 * ListSummary.Left;
+  Room := ClientHeight - Y - LabelFiles.Height - 3 * Gap;
+  if Room < 80 then Exit;
+  H := MulDiv(180, PixelsPerInch, 96);
+  if ListSummary.HandleAllocated and (ListSummary.Items.Count > 0) then
+  begin
+    R := ListSummary.Items[0].DisplayRect(drBounds);
+    if R.Bottom > R.Top then H := R.Top + ListSummary.Items.Count * (R.Bottom - R.Top) + Gap;
+  end;
+  if Layout <> FLayouts then Exit;
+  if H > Room * 6 div 10 then H := Room * 6 div 10;
+  ListSummary.SetBounds(ListSummary.Left, Y, W, H);
+  if Layout <> FLayouts then Exit;
+  LabelFiles.Top := Y + H + Gap;
+  Y := LabelFiles.Top + LabelFiles.Height + Gap div 2;
+  ListFiles.SetBounds(ListFiles.Left, Y, W, ClientHeight - Y - Gap);
 end;
 
 { Fills the file list with the changes of the summary row Row (its Data is kind + 1, nil for all) }

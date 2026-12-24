@@ -521,7 +521,7 @@ begin
     GoAhead := True;
     if Assigned(FOnPreview) then
     begin
-      FProgress.Status := 'Waiting for your answer ...';
+      FProgress.Status := 'Waiting for you - click Restore or Cancel';
       Report;
       GoAhead := False;
       FOnPreview(Preview, GoAhead);

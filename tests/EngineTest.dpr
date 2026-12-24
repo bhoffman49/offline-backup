@@ -1130,6 +1130,7 @@ begin
   TestDriveFolders;
   TestHashes;
   TestListFormats;
+  TestIconDepth;
   TestMakeLists;
   TestParallel;
   TestNoArchive;

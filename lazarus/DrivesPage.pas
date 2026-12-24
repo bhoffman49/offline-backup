@@ -388,12 +388,6 @@ end;
 procedure TFrameDrives.ButtonVerifyClick(Sender: TObject);
 begin
   if not AskToSave then Exit;
-  if MessageDlg('Verify ' + DriveTag + '?' + sLineBreak + sLineBreak +
-    'Every file in the drive''s folders is read back from the drive and checked against the CRC32 recorded when ' +
-    'it was copied. Files copied before checksums were kept get one now, and are checked from then on. ' +
-    'A large drive takes a while; you can cancel it.' + sLineBreak + sLineBreak +
-    'Nothing is changed except the checksum lists - and the date of any bad file, so the next copy replaces it.',
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
   if Assigned(FOnVerify) then FOnVerify(FDrives[ComboDrives.ItemIndex]);
 end;
 
@@ -448,6 +442,7 @@ var
   Plugged: TOfflineDriveArray;
   I: Integer;
   Still: Boolean;
+  Note: string;
 begin
   Result := False;
   if ComboDrives.ItemIndex < 0 then Exit;
@@ -478,9 +473,11 @@ begin
   end;
   if not FSetUp then
   begin
+    Note := Fat32Note(D.Root);
+    if Note <> '' then Note := sLineBreak + sLineBreak + Note;
     if MessageDlg('Set up ' + DriveTag + '?' + sLineBreak + sLineBreak +
       'This writes ' + DriveMapName + ' to the drive: which drive it is, what it is for, the folders it backs up, ' +
-      'and later its history. Nothing else on the drive is changed. After that, Start copy includes this drive.',
+      'and later its history. Nothing else on the drive is changed. After that, Start copy includes this drive.' + Note,
       mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
     FInfo := NewDriveInfo(D.VolLabel, EditDescription.Text);
   end

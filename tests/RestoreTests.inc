@@ -219,6 +219,19 @@ begin
 end;
 
 { Verify drive notices files that are gone from the drive, and a copy clears it up }
+{ A file of this size without writing it }
+procedure BigFile(const Path: string; Size: Int64);
+var
+  F: THandle;
+  Hi: LongInt;
+begin
+  F := CreateFileW(PWideChar(Path), GENERIC_WRITE, 0, nil, CREATE_ALWAYS, 0, 0);
+  Hi := LongInt(Size shr 32);
+  SetFilePointer(F, LongInt(Size and $FFFFFFFF), @Hi, FILE_BEGIN);
+  SetEndOfFile(F);
+  CloseHandle(F);
+end;
+
 procedure TestMissing;
 var
   S: TBackupSettings;
@@ -260,6 +273,34 @@ begin
   DeleteFile(Src + '\b.txt');
   Check((RunVerifyOn(D) = crFailed) and (RunWithPreview(S, D) = crOk) and (RunVerifyOn(D) = crOk),
     'gone from the PC as well: forgotten at the next copy');
+  // a file deleted on the PC: counted as moved to the archive, so the end of the run does not say "up to date"
+  WriteFile(Src + '\d.txt', 'd');
+  Check((RunWithPreview(S, D) = crOk) and (H.Last.Deleted = 0), 'nothing deleted');
+  DeleteFile(Src + '\d.txt');
+  Check((RunWithPreview(S, D) = crOk) and (H.Last.Deleted = 1) and H.Last.DeletedKept and (H.Last.FilesDone = 0),
+    'a file gone from the PC is counted as archived');
+  // a FAT32 drive and a file of 4 GB (only as big as that on paper; nothing is copied)
+  Check((DriveFileSystem('C:\') = 'NTFS') and (Fat32Note('C:\') = ''), 'NTFS drive: no note');
+  FileSystemOverride := 'FAT32';
+  Check(Fat32Note(D) <> '', 'FAT32 drive: a note');
+  H.LogText := '';
+  Check((RunWithPreview(S, D) = crOk) and (Pos('too big', H.LogText) = 0), 'FAT32: small files are fine');
+  BigFile(Src + '\big.bin', Int64($FFFFFFFF) + 1);
+  H.PreviewAnswer := False;
+  H.LogText := '';
+  R := RunWithPreview(S, D);
+  Check((R = crStopped) and (Pos('1 file(s) are too big for this drive and cannot be copied: Docs\big.bin.', H.LogText) > 0),
+    'FAT32: a file of 4 GB is named before the copy');
+  BigFile(Src + '\big.bin', $FFFFFFFF);
+  H.LogText := '';
+  R := RunWithPreview(S, D);
+  Check((R = crStopped) and (Pos('too big', H.LogText) = 0), 'FAT32: one byte less fits');
+  FileSystemOverride := '';
+  BigFile(Src + '\big.bin', Int64($FFFFFFFF) + 1);
+  R := RunWithPreview(S, D);
+  Check((R = crStopped) and (Pos('too big', H.LogText) = 0), 'NTFS: no limit');
+  H.PreviewAnswer := True;
+  DeleteFile(Src + '\big.bin');
   // the whole mirror gone, only the checksum list left
   DeleteFile(M + 'a.txt');
   DeleteFile(M + 'sub\c.txt');
@@ -268,6 +309,7 @@ begin
   DeleteFile(D + SourceLetter(Work) + '-mirror\Docs.md5');
   RemoveDir(D + SourceLetter(Work) + '-mirror');
   R := RunVerifyOn(D);
+  Check(H.Last.Percent = 0, 'nothing on the drive to read: the bar stays empty');
   Check((R = crFailed) and (H.Last.Missing = 2) and (H.Last.FilesTotal = 0), 'everything deleted: all of it is missing');
   Check((RunWithPreview(S, D) = crOk) and FileExists(M + 'sub\c.txt') and (RunVerifyOn(D) = crOk), '... and copied again');
 end;

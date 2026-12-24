@@ -265,13 +265,60 @@ type
     procedure Item(Worker, I: Integer);
   end;
 
+const
+  READ_SIZE = 1024 * 1024;
+  FILE_FLAG_NO_BUFFERING = $20000000;
+
+{ Reads the file at Path into H. NoCache: past Windows' own copy in memory, so the drive itself is checked and not what
+  Windows remembers of a file just copied. False if it can't be opened or read; Err is Windows' reason (0: stopped). }
+function HashOneFile(const Path: string; NoCache: Boolean; H: THasher; Buf: Pointer; out Err: DWORD): Boolean;
+var
+  Hnd: THandle;
+  Flags, Got: DWORD;
+  Read: Int64;
+begin
+  Result := False;
+  Err := 0;
+  Flags := FILE_FLAG_SEQUENTIAL_SCAN;
+  if NoCache then Flags := Flags or FILE_FLAG_NO_BUFFERING;
+  Hnd := CreateFileW(PWideChar(Path), GENERIC_READ, FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE, nil,
+    OPEN_EXISTING, Flags, 0);
+  if Hnd = INVALID_HANDLE_VALUE then
+  begin
+    Err := GetLastError;
+    Exit;
+  end;
+  H.Reset;
+  Read := 0;
+  while AbortFlag = 0 do
+  begin
+    if not ReadFile(Hnd, Buf^, READ_SIZE, Got, nil) then
+    begin
+      Err := GetLastError;
+      AddBytes(BytesDone, -Read);      // it is read again, or counts as not read
+      Break;
+    end;
+    if Got > 0 then
+    begin
+      H.Update(Buf, Got);
+      Inc(Read, Got);
+      AddBytes(BytesDone, Got);
+    end;
+    // an uneven amount only comes at the end; reading on from there is not allowed without the cache
+    if (Got = 0) or (NoCache and (Got and 4095 <> 0)) then
+    begin
+      Result := True;
+      Break;
+    end;
+  end;
+  CloseHandle(Hnd);
+end;
+
 { One file, on worker Worker (TParallelWork); a file cut short by Stop is left not done }
 procedure TItemWork.Item(Worker, I: Integer);
 var
   H: THasher;
   Buf: Pointer;
-  Hnd: THandle;
-  Got: DWORD;
   Path: string;
   D: TDigest;
   Err: DWORD;
@@ -282,12 +329,13 @@ begin
   H := Hashers[Worker];
   Buf := Bufs[Worker];
   Path := LongPath(BaseDir + Entries[I].Name);
-  Hnd := CreateFileW(PWideChar(Path), GENERIC_READ,
-    FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE, nil, OPEN_EXISTING,
-    FILE_FLAG_SEQUENTIAL_SCAN, 0);
-  if Hnd = INVALID_HANDLE_VALUE then
+  Ok := HashOneFile(Path, True, H, Buf, Err);
+  // some network drives can't read past the cache
+  if not Ok and (AbortFlag = 0) and (Err <> ERROR_FILE_NOT_FOUND) and (Err <> ERROR_PATH_NOT_FOUND) then
+    Ok := HashOneFile(Path, False, H, Buf, Err);
+  if AbortFlag <> 0 then Exit;
+  if not Ok then
   begin
-    Err := GetLastError;
     if (Err = ERROR_FILE_NOT_FOUND) or (Err = ERROR_PATH_NOT_FOUND) then
       Results[I] := ST_MISSING
     else
@@ -295,29 +343,8 @@ begin
   end
   else
   begin
-    H.Reset;
-    Ok := True;
-    while True do
-    begin
-      if AbortFlag <> 0 then Break;
-      if not ReadFile(Hnd, Buf^, 1024 * 1024, Got, nil) then
-      begin
-        Ok := False;
-        Break;
-      end;
-      if Got = 0 then Break;
-      H.Update(Buf, Got);
-      AddBytes(BytesDone, Got);
-    end;
-    CloseHandle(Hnd);
-    if AbortFlag <> 0 then Exit;
-    if not Ok then
-      Results[I] := ST_ERROR
-    else
-    begin
-      H.Final(D);
-      if DigestsEqual(D, Entries[I].Hash) then Results[I] := ST_OK else Results[I] := ST_BAD;
-    end;
+    H.Final(D);
+    if DigestsEqual(D, Entries[I].Hash) then Results[I] := ST_OK else Results[I] := ST_BAD;
   end;
   InterlockedExchange(ItemDone[I], 1);
 end;
@@ -346,14 +373,14 @@ begin
   for I := 0 to Threads - 1 do
   begin
     Hashers[I] := NewHasher(Algo);
-    GetMem(Bufs[I], 1024 * 1024);
+    Bufs[I] := VirtualAlloc(nil, READ_SIZE, MEM_COMMIT, PAGE_READWRITE);    // aligned, for reading past the cache
   end;
   Items := TItemWork.Create;
   TParallelWork.Create(Length(Entries), Threads, Items.Item).Free;   // Free waits for every worker
   Items.Free;
   for I := 0 to Threads - 1 do
   begin
-    FreeMem(Bufs[I]);
+    VirtualFree(Bufs[I], 0, MEM_RELEASE);
     Hashers[I].Free;
   end;
   Interrupted := AbortFlag <> 0;

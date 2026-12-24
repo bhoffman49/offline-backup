@@ -28,6 +28,7 @@ type
     ButtonStart: TButton;
     ButtonCancel: TButton;
     ButtonDismount: TButton;
+    ButtonVerify: TButton;
     PageBackup: TPageControl;
     TabDrivesIn: TTabSheet;
     LabelDrives: TLabel;
@@ -63,6 +64,7 @@ type
     procedure ButtonStartClick(Sender: TObject);
     procedure ButtonCancelClick(Sender: TObject);
     procedure ButtonDismountClick(Sender: TObject);
+    procedure ButtonVerifyClick(Sender: TObject);
     procedure MenuSettingsClick(Sender: TObject);
     procedure MenuDrivesClick(Sender: TObject);
     procedure MenuCheckClick(Sender: TObject);
@@ -222,6 +224,7 @@ begin
   FRibbon.AddTab('Backup');
   FRibbon.AddGroup('Copy');
   FRibbon.AddBig(ButtonStart, 'backup', 'Copy to every drive in the list that has been set up');
+  FRibbon.AddBig(ButtonVerify, 'verify', 'Read every file on the drive back and compare its checksum');
   FRibbon.AddBig(ButtonCancel, 'cancel', 'Stop the copy or check that is running');
   FRibbon.AddBig(ButtonDismount, 'dismount', 'Dismount in VeraCrypt, so the drive can be unplugged');
   FRibbon.AddGroup('Show');
@@ -563,11 +566,14 @@ begin
     StatusBar.Panels[0].Text := Hint;
   FReadyHint := Hint;
   UpdateButtons;
+  // a dismounted drive is back without having been announced: "safe to unplug" is not true any more
+  if not Announce and (Added <> '') and (FThread = nil) and (Pos('dismounted', LabelStatus.Caption) > 0) then
+    SetStatus(Added + ' plugged in.');
   // a drive that went away (unplugged, or dismounted in VeraCrypt) - said in the window, not in a balloon
   if Announce and (Gone <> '') then
   begin
     AddLog('gone: ' + Gone + ' (unplugged or dismounted)');
-    if FThread = nil then StatusBar.Panels[0].Text := Gone + ' is gone - unplugged or dismounted.';
+    if FThread = nil then SetStatus(Gone + ' is gone - unplugged or dismounted.');
   end;
   if Announce and (Added <> '') then
   begin
@@ -595,7 +601,13 @@ begin
     // it is behind other windows
     if not FStarting then
     begin
-      if FThread = nil then StatusBar.Panels[0].Text := Said;
+      if FThread = nil then
+      begin
+        // also over the bars: "safe to unplug" from before must not stay there, nor the last run's numbers
+        SetStatus(Said);
+        ProgressBar.Position := 0;
+        ClearProgress;
+      end;
       FlashTaskbar;
     end;
     // not away from unsaved changes on the Drives or Settings page
@@ -615,6 +627,7 @@ var
   Names: string;
   I: Integer;
 begin
+  if Fat32Note(D.Root) <> '' then AddLog(D.VolLabel + ': ' + Fat32Note(D.Root));
   if not ReadDriveInfo(D.Root, Info) then
     AddLog(D.VolLabel + ': new drive, not set up yet - set it up under Drives')
   else
@@ -646,6 +659,8 @@ var
 begin
   if not ReadDriveInfo(D.Root, Info) then Result := ''
   else if Length(Info.Runs) = 0 then Result := 'not copied to yet'
+  else if Copy(Info.Runs[High(Info.Runs)].Result, 1, 5) = 'verif' then     // nothing was copied
+    Result := Info.Runs[High(Info.Runs)].When + '  ' + Info.Runs[High(Info.Runs)].Result
   else    // without the PC's name, which the History tab under Drives shows
     Result := Info.Runs[High(Info.Runs)].When + '  ' + Info.Runs[High(Info.Runs)].Result + '  ' +
       FormatSize(Info.Runs[High(Info.Runs)].Bytes) + ' copied';
@@ -676,6 +691,7 @@ begin
     if FDrives[I].SetUp then Ready := True;
   ButtonStart.Enabled := not Busy and Ready;
   MenuStart.Enabled := ButtonStart.Enabled;
+  ButtonVerify.Enabled := ButtonStart.Enabled;
   ButtonCancel.Enabled := FThread <> nil;
   // not while copying: the run in progress keeps the settings it started with
   // ... and one thing at a time: no copy, verify or check while checksums are being made, and the other way round
@@ -824,9 +840,43 @@ begin
   FRibbon.ItemIndex := AREA_DRIVES;
 end;
 
+{ Verify on the Backup tab: the drive selected in the list, or the only one there is }
+procedure TFormMain.ButtonVerifyClick(Sender: TObject);
+var
+  I, N, Which: Integer;
+begin
+  if Busy or FRibbon.Locked then Exit;
+  N := 0;
+  Which := -1;
+  for I := 0 to High(FDrives) do
+    if FDrives[I].SetUp then
+    begin
+      Inc(N);
+      Which := I;
+    end;
+  if N = 0 then Exit;
+  if N > 1 then
+  begin
+    Which := ListDrives.ItemIndex;
+    if (Which < 0) or (Which > High(FDrives)) or not FDrives[Which].SetUp then
+    begin
+      ShowProgressTab;
+      MessageDlg('Click the drive to verify in the list first, then Verify.', mtInformation, [mbOK], 0);
+      Exit;
+    end;
+  end;
+  StartVerify(FDrives[Which]);
+end;
+
 procedure TFormMain.StartVerify(const Drive: TOfflineDrive);
 begin
   if Busy then Exit;
+  if MessageDlg('Verify ' + Drive.VolLabel + ' (' + Copy(Drive.Root, 1, 2) + ')?' + sLineBreak + sLineBreak +
+    'Every file in the drive''s folders is read back from the drive and checked against the checksum recorded when ' +
+    'it was copied, and files missing from the drive are listed. Files copied before checksums were kept get one now. ' +
+    'A large drive takes a while; you can cancel it.' + sLineBreak + sLineBreak +
+    'Nothing is changed except the checksum lists - and the date of any bad file, so the next copy replaces it.',
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
   FQueue := nil;
   FRunSummary := '';
   FRunProblem := False;
@@ -935,7 +985,8 @@ begin
     LabelEta.Caption := ProgressEtaLine(P);
     LabelCounts.Caption := ProgressCountsLine(P);
     LabelRate.Caption := ProgressRateLine(P);
-    LabelTotalPct.Caption := IntToStr(P.Percent) + '% of ' + FormatSize(P.BytesTotal);
+    if P.BytesTotal > 0 then LabelTotalPct.Caption := IntToStr(P.Percent) + '% of ' + FormatSize(P.BytesTotal)
+    else LabelTotalPct.Caption := '';
   end;
   ProgressBar.Position := P.Percent;
   // while checksums are recorded, the lower bar shows how far that is (the copy itself is done)
@@ -1036,12 +1087,16 @@ end;
 { One line of the end-of-run popup for the drive T has just finished }
 procedure TFormMain.AddRunLine(T: TOfflineCopyThread);
 var
-  Line, Unplug: string;
+  Line, Unplug, Old: string;
   P: TCopyProgress;
 begin
   Unplug := UnplugAdvice(T);
   Unplug := ' ' + UpperCase(Copy(Unplug, 1, 1)) + Copy(Unplug, 2, MaxInt) + '.';
   P := FLastProgress;
+  Old := '';
+  if P.Deleted > 0 then
+    if P.DeletedKept then Old := ' ' + FormatFloat('#,##0', P.Deleted) + ' file(s) that are gone from the PC were moved to the archive.'
+    else Old := ' ' + FormatFloat('#,##0', P.Deleted) + ' file(s) that are gone from the PC were deleted from the drive.';
   if T.CopyResult <> crStopped then FRunAllStopped := False;
   if not (T.CopyResult in [crOk]) and not T.Engine.NothingChosen then FRunProblem := True;
   if T.Restoring then
@@ -1066,7 +1121,14 @@ begin
     end
   else if T.Verifying then
     case T.CopyResult of
-      crOk: Line := 'verified ok - all ' + FormatFloat('#,##0', P.FilesDone) + ' files match their checksums.';
+      crOk:
+        if P.Skipped = 0 then
+          Line := 'verified ok - all ' + FormatFloat('#,##0', P.FilesDone) + ' files match their checksums.'
+        else if P.Skipped = P.FilesDone then
+          Line := 'read all ' + FormatFloat('#,##0', P.FilesDone) + ' files. They had no checksums yet and got them now, ' +
+            'so the next Verify can compare them.'
+        else Line := 'verified ok - ' + FormatFloat('#,##0', P.FilesDone - P.Skipped) + ' files match their checksums, and ' +
+          FormatFloat('#,##0', P.Skipped) + ' had none yet and got one now.';
       crCancelled: Line := 'verify cancelled.';
       crSkipped: Line := T.Engine.SkipReason + '.';
     else
@@ -1083,13 +1145,14 @@ begin
       crOk:
         if (P.FilesDone = 0) and (P.Moved > 0) then
           Line := 'ok - ' + FormatFloat('#,##0', P.Moved) + ' file(s) moved on the drive, nothing needed copying.' +
-            Unplug
+            Old + Unplug
+        else if (P.FilesDone = 0) and (Old <> '') then Line := 'ok - nothing needed copying.' + Old + Unplug
         else if P.FilesDone = 0 then Line := 'ok - already up to date, nothing needed copying.' + Unplug
         else if P.Moved > 0 then
           Line := 'ok - ' + FormatFloat('#,##0', P.FilesDone) + ' file(s), ' + FormatSize(P.FilesDoneBytes) +
-            ' copied, ' + FormatFloat('#,##0', P.Moved) + ' moved on the drive.' + Unplug
+            ' copied, ' + FormatFloat('#,##0', P.Moved) + ' moved on the drive.' + Old + Unplug
         else Line := 'ok - ' + FormatFloat('#,##0', P.FilesDone) + ' file(s), ' + FormatSize(P.FilesDoneBytes) +
-          ' copied.' + Unplug;
+          ' copied.' + Old + Unplug;
       crIncomplete: Line := 'copied, but missing folder(s) were skipped - see the log.' + Unplug;
       crStopped: Line := 'stopped - nothing was changed on the drive.';
       crSkipped: Line := T.Engine.SkipReason + '.';
@@ -1133,7 +1196,7 @@ begin
   end
   else if T.Verifying then
   begin
-    if T.CopyResult = crOk then SetStatus(T.DriveLabel + ': verified ok - every file matches')
+    if T.CopyResult = crOk then SetStatus(T.DriveLabel + ': verified ok')
     else if T.CopyResult = crCancelled then SetStatus(T.DriveLabel + ': verify cancelled')
     else if T.CopyResult = crSkipped then SetStatus(T.DriveLabel + ': nothing to verify')
     else SetStatus(T.DriveLabel + ': verify found problems - see the Log view');

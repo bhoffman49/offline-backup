@@ -336,7 +336,7 @@ end;
 
 function IconHandle(const Ico: TBytes; Size: Integer): HICON;
 var
-  Count, I, Best, W, BestW: Integer;
+  Count, I, Best, W, BestW, Bits, BestBits: Integer;
   E: TIcoEntry;
 begin
   Result := 0;
@@ -344,15 +344,23 @@ begin
   Count := PWord(@Ico[4])^;
   Best := -1;
   BestW := 0;
+  BestBits := 0;
   for I := 0 to Count - 1 do
   begin
     Move(Ico[6 + I * SizeOf(TIcoEntry)], E, SizeOf(E));
     W := E.W;
     if W = 0 then W := 256;
-    if (Best < 0) or (Abs(W - Size) < Abs(BestW - Size)) or ((Abs(W - Size) = Abs(BestW - Size)) and (W > BestW)) then
+    // old icons hold the same size in 16, 256 and millions of colors: take the most. Some leave BitCount 0
+    Bits := E.BitCount;
+    if E.Planes > 1 then Bits := Bits * E.Planes;
+    if Bits = 0 then
+      if E.Colors = 0 then Bits := 32 else if E.Colors <= 2 then Bits := 1 else if E.Colors <= 16 then Bits := 4 else Bits := 8;
+    if (Best < 0) or (Abs(W - Size) < Abs(BestW - Size)) or
+      ((Abs(W - Size) = Abs(BestW - Size)) and ((W > BestW) or ((W = BestW) and (Bits > BestBits)))) then
     begin
       Best := I;
       BestW := W;
+      BestBits := Bits;
     end;
   end;
   Move(Ico[6 + Best * SizeOf(TIcoEntry)], E, SizeOf(E));

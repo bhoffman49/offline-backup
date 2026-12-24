@@ -173,9 +173,9 @@ page for a backup folder open inside the window; the other tabs wait until you f
 user guide, which is built into the program.
 
 **Backup** lists the OFFLINE drives plugged in. **Start copy** copies to every set-up drive among them, one after
-another, each with its own folders. Below the list (drag the divider to resize it) the copy shows the file being
+another, each with its own folders. **Verify** checks the drive (the one selected in the list, if there are more). Below the list (drag the divider to resize it) the copy shows the file being
 copied with a bar of its own, a bar for the whole run, time left, files done / failed / skipped / total and the
-transfer rate (also in the tray icon's tooltip); when the run ends, a small window says how each drive went. The
+transfer rate (also in the tray icon's tooltip), and the time so far; when the run ends, a small window says how each drive went. The
 **Log** tab has everything the app did. Closing the window only hides it; **Exit** is on the tray icon's menu.
 
 Changes on the **Drives** and **Settings** pages wait for **Save**; **Undo changes** goes back to what was
@@ -257,7 +257,7 @@ copy for files robocopy got to first. It is only kept if the
 source still has the size and time the drive copy has. Files robocopy deletes leave the list; a removed folder's
 list goes with it.
 
-**Verify drive...** (in Drives) reads every file of the drive's folders back from the drive - past the Windows
+**Verify** (on Backup; also **Verify drive...** in Drives) reads every file of the drive's folders back from the drive - past the Windows
 file cache, so it really is the drive being read - and compares it with its recorded CRC32. It needs nothing from
 the PC's folders, so a drive that has sat in a drawer can be checked anywhere. Its progress (Checked / Bad /
 Missing / New checksums) shows under **Backup**, and it can be cancelled there. Results:

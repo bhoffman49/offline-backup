@@ -117,6 +117,7 @@ type
     Items: TPreviewItems;
     Warning: string;             // safety check: folders with an unusually large share changed or deleted, '' if none
     NoArchive: string;           // folders with the archive switched off that have files to replace or delete
+    TooBig: string;              // FAT32 drives: the files over 4 GB, which cannot be copied; '' if none
     // a restore: Items are files on the PC (Rel = the whole path): pkAdd = new there, pkUpdate = another version is
     // there (only replaced when RestoreReplace is set by the preview), pkSame = nothing to do
     Restore: Boolean;
@@ -190,6 +191,8 @@ type
     SecondsLeft: Integer;        // -1 while not known
     Percent: Integer;
     Moved: Integer;              // files moved on the drive instead of copied
+    Deleted: Integer;            // files gone from the PC, so taken out of the drive's copy
+    DeletedKept: Boolean;        // ... and they are in the archive (it is not off for any folder that lost some)
     // the file robocopy is copying now ('' between files and outside a copy; small files may not show at all), its
     // size and how much of it has been written so far (robocopy's write counter since the file was first seen, so an
     // estimate, never above the size)
@@ -438,6 +441,7 @@ type
   end;
 
 var
+  FileSystemOverride: string = '';  // tests only: what DriveFileSystem says
   EarlySumsOff: Boolean = False;   // tests only: all checksums after the copy, as before 0.14
 
 // Restore (RestoreEngine.inc). The points: the newest copy first, then the archives, newest day first
@@ -488,6 +492,10 @@ function FileMd5(const Path: string; out Md5: string): Boolean;
 function CheckStatusText(S: TCheckStatus): string;   // 'ok', 'BAD', 'missing', 'could not read'
 function FindOfflineDrives: TOfflineDriveArray;
 function IsOfflineLabel(const S: string): Boolean;
+// 'NTFS', 'exFAT', 'FAT32', ... of the drive with this root ('H:\'), '' if Windows does not say
+function DriveFileSystem(const Root: string): string;
+// what to tell the user about a FAT32 drive when it is set up; '' for any other
+function Fat32Note(const Root: string): string;
 // VeraCrypt stays a separate program: it mounts the volume and asks for the password, never this app.
 // IsVeraCryptVolume: the letter is a mounted VeraCrypt volume (its device is \Device\VeraCryptVolume<letter>)
 function IsVeraCryptVolume(Letter: Char): Boolean;
@@ -596,6 +604,11 @@ begin
     Result := Result + 'The archive is off for ' + P.NoArchive + ': changed and deleted files there are ' +
       'replaced and deleted on the drive straight away, with no copy in the archive.';
   end;
+  if P.TooBig <> '' then
+  begin
+    if Result <> '' then Result := Result + ' ';
+    Result := Result + P.TooBig;
+  end;
 end;
 
 function ArchiveFolderName(When: TDateTime): string;
@@ -670,7 +683,10 @@ begin
   end;
   if P.SecondsLeft < 0 then Result := 'Estimated time left: working it out'
   else Result := 'Estimated time left: ' + FormatDuration(P.SecondsLeft);
-  Result := Result + '  (' + FormatSize(P.BytesCopied) + ' of ' + FormatSize(P.BytesTotal) + ' copied)';
+  Result := Result + '  (' + FormatSize(P.BytesCopied) + ' of ' + FormatSize(P.BytesTotal);
+  if P.Verifying or P.Checking then Result := Result + ' read)'
+  else if P.Restoring then Result := Result + ' restored)'
+  else Result := Result + ' copied)';
 end;
 
 function ProgressCountsLine(const P: TCopyProgress): string;
@@ -692,7 +708,8 @@ end;
 function ProgressRateLine(const P: TCopyProgress): string;
 begin
   if P.Hashing then Exit('Reading rate: ' + FormatSpeed(P.HashSpeed));
-  Result := 'Transfer rate: ' + FormatSpeed(P.Speed) + '  (' + FormatDuration(P.Elapsed) + ')';
+  if P.Verifying or P.Checking then Result := 'Reading rate: ' else Result := 'Transfer rate: ';
+  Result := Result + FormatSpeed(P.Speed) + '     Time so far: ' + FormatDuration(P.Elapsed);
 end;
 
 function CopyResultText(R: TCopyResult): string;
@@ -1945,6 +1962,25 @@ begin
   end;
 end;
 
+function DriveFileSystem(const Root: string): string;
+var
+  Buf: array[0..MAX_PATH] of WideChar;
+begin
+  if FileSystemOverride <> '' then Exit(FileSystemOverride);
+  Result := '';
+  FillChar(Buf, SizeOf(Buf), 0);
+  if GetVolumeInformationW_(PWideChar(Root), nil, 0, nil, nil, nil, Buf, MAX_PATH) then
+    Result := string(PWideChar(@Buf[0]));
+end;
+
+function Fat32Note(const Root: string): string;
+begin
+  Result := '';
+  if SameText(DriveFileSystem(Root), 'FAT32') then
+    Result := 'This drive is formatted as FAT32, which cannot hold a file of 4 GB or more. Smaller files are fine. If ' +
+      'you have bigger ones, format the drive as NTFS or exFAT first (that erases it).';
+end;
+
 { ---------- VeraCrypt ---------- }
 
 function IsVeraCryptVolume(Letter: Char): Boolean;
@@ -2502,6 +2538,7 @@ begin
     if BytesCopied > BytesTotal then BytesCopied := BytesTotal;   // files can grow between the dry run and the copy
     if BytesTotal > 0 then Percent := Trunc(100.0 * BytesCopied / BytesTotal)
     else if FilesTotal > 0 then Percent := Trunc(100.0 * FilesDone / FilesTotal)
+    else if (FCopyStarted = 0) or (Missing > 0) then Percent := 0     // not started yet, or nothing left to read
     else Percent := 100;
     if Percent > 100 then Percent := 100;
     if FCopyStarted > 0 then Elapsed := Round((Now - FCopyStarted) * 86400) else Elapsed := 0;
@@ -3135,7 +3172,8 @@ var
   Md5: string;
   Size, Time: Int64;
   I, J, K, Good, Bad, Recorded, NewCount, Threads, Gone: Integer;
-  Seen: array of Boolean;        // per line of the checksum list: its file is on the drive
+  Lists: array of TCrcList;      // each folder's checksum list
+  Seen: array of array of Boolean;     // per line of it: its file is on the drive
   Total: Int64;
   Run: TDriveRun;
   Names: string;
@@ -3208,6 +3246,31 @@ begin
     Log(Format('%s: verifying %d files (%s) in %d folder(s)', [DriveTag, FProgress.FilesTotal, FormatSize(Total),
       Length(Folders)]) + ThreadsNote(Threads));
 
+    // files the lists have and the drive has not: known before anything is read, so said first
+    SetLength(Lists, Length(Folders));
+    SetLength(Seen, Length(Folders));
+    for I := 0 to High(Folders) do
+    begin
+      Lists[I] := LoadCrcList(FDrive + ChecksumDir + '\' + MirrorFolder(Folders[I]) + '.crc');
+      SetLength(Seen[I], Length(Lists[I]));
+      for J := 0 to High(Seen[I]) do Seen[I][J] := False;
+      for J := 0 to High(Files[I]) do
+      begin
+        K := FindCrc(Lists[I], UpperCase(Files[I][J].Rel));
+        if K >= 0 then Seen[I][K] := True;
+      end;
+      Gone := 0;
+      for J := 0 to High(Lists[I]) do
+        if not Seen[I][J] then
+        begin
+          Inc(Gone);
+          if Gone <= MaxMissingLines then Log('  MISSING: ' + MirrorFolder(Folders[I]) + '\' + Lists[I][J].Rel);
+        end;
+      if Gone > MaxMissingLines then
+        Log(Format('  ... and %d more missing from %s', [Gone - MaxMissingLines, MirrorFolder(Folders[I])]));
+      Inc(FProgress.Missing, Gone);
+    end;
+
     Good := 0;
     Bad := 0;
     Recorded := 0;
@@ -3220,16 +3283,9 @@ begin
       FProgress.Status := 'Verifying ' + Folders[I].Name + '  (folder ' + IntToStr(I + 1) + ' of ' +
         IntToStr(Length(Folders)) + ')';
       Report;
-      Old := LoadCrcList(FDrive + ChecksumDir + '\' + MirrorFolder(Folders[I]) + '.crc');
+      Old := Lists[I];
       SetLength(New, Length(Files[I]) + Length(Old));
       NewCount := 0;
-      SetLength(Seen, Length(Old));
-      for J := 0 to High(Seen) do Seen[J] := False;
-      for J := 0 to High(Files[I]) do
-      begin
-        K := FindCrc(Old, UpperCase(Files[I][J].Rel));
-        if K >= 0 then Seen[K] := True;
-      end;
       // the folder's files are read several at once (past the Windows cache) and tallied here in order
       SetLength(Paths, Length(Files[I]));
       SetLength(Sizes, Length(Files[I]));
@@ -3299,20 +3355,14 @@ begin
       // a cancelled folder keeps its old list; files no longer on the drive drop out of a finished one
       if not FCancelled then
       begin
-        // files the list has and the drive has not. Their lines stay, so they are missing at the next Verify too - until
+        // the missing files' lines stay, so they are missing at the next Verify too - until
         // a copy puts them back, or (when the PC does not have them either) takes their lines out
-        Gone := 0;
         for J := 0 to High(Old) do
-          if not Seen[J] then
+          if not Seen[I][J] then
           begin
             New[NewCount] := Old[J];
             Inc(NewCount);
-            Inc(Gone);
-            if Gone <= MaxMissingLines then Log('  MISSING: ' + MirrorFolder(Folders[I]) + '\' + Old[J].Rel);
           end;
-        if Gone > MaxMissingLines then
-          Log(Format('  ... and %d more missing from %s', [Gone - MaxMissingLines, MirrorFolder(Folders[I])]));
-        Inc(FProgress.Missing, Gone);
         SetLength(New, NewCount);
         if not SaveCrcList(FDrive + ChecksumDir + '\' + MirrorFolder(Folders[I]) + '.crc', New) or
            IsDir(ParentDir(FDrive + MirrorFolder(Folders[I]))) and
@@ -3756,6 +3806,33 @@ function TOfflineCopy.DoRun: TCopyResult;
         Result := True;
   end;
 
+  { On a FAT32 drive: the new and changed files it has no room for in one piece, in words; '' if there are none }
+  function FilesTooBig(const Folders: TBackupSourceArray; const Plans: array of TCopyPlan): string;
+  const
+    Fat32Max = Int64($FFFFFFFF);       // 4 GB less one byte
+    MaxNames = 3;
+  var
+    A, B, N: Integer;
+    Names: string;
+  begin
+    Result := '';
+    if not SameText(DriveFileSystem(FDrive), 'FAT32') then Exit;
+    N := 0;
+    Names := '';
+    for A := 0 to High(Plans) do
+      for B := 0 to High(Plans[A].Items) do
+        if (Plans[A].Items[B].Kind in [pkAdd, pkUpdate]) and (Plans[A].Items[B].Size > Fat32Max) then
+        begin
+          Inc(N);
+          if N > 1 then if N <= MaxNames then Names := Names + ', ';
+          if N <= MaxNames then Names := Names + Folders[A].Name + '\' + Plans[A].Items[B].Rel;
+        end;
+    if N = 0 then Exit;
+    if N > MaxNames then Names := Names + ' and ' + IntToStr(N - MaxNames) + ' more';
+    Result := IntToStr(N) + ' file(s) are too big for this drive and cannot be copied: ' + Names + '. It is formatted as ' +
+      'FAT32, which cannot hold a file of 4 GB or more; NTFS and exFAT can.';
+  end;
+
   { is this remove-list entry a folder that MoveRemovedFolders will really move? }
   function RemovedWillMove(const R: string): Boolean;
   var
@@ -3777,7 +3854,7 @@ function TOfflineCopy.DoRun: TCopyResult;
 
 var
   Preview: TCopyPreview;
-  Stamp, Dest, Alarming, NoVer, Status, Names, MissingNames, SrcSlash: string;
+  Stamp, Dest, Alarming, NoVer, TooBig, Status, Names, MissingNames, SrcSlash: string;
   Srcs: TBackupSourceArray;         // the ticked sources that are there, in list order
   Missing: TPathList;
   Plans: array of TCopyPlan;
@@ -3899,6 +3976,8 @@ begin
           if NoVer <> '' then NoVer := NoVer + ', ';
           NoVer := NoVer + Srcs[I].Name;
         end;
+      TooBig := FilesTooBig(Srcs, Plans);
+      if TooBig <> '' then Log(DriveTag + ': ' + TooBig);
       if not AssumeYes and Assigned(FOnPreview) and (FSettings.PreviewAlways or (Alarming <> '') or
          PlansDelete(Plans) or (RemovedToMove > 0) or (NoVer <> '')) then
       begin
@@ -3907,6 +3986,7 @@ begin
         Preview.Drive := DriveTag;
         Preview.Warning := Alarming;
         Preview.NoArchive := NoVer;
+        Preview.TooBig := TooBig;
         for I := 0 to High(Srcs) do
           for J := 0 to High(Plans[I].Items) do
           begin
@@ -3923,6 +4003,8 @@ begin
             Preview.Items[High(Preview.Items)].Rel := '';
             Preview.Items[High(Preview.Items)].Size := -1;
           end;
+        FProgress.Status := 'Waiting for you - click Copy or Cancel';
+        Report;
         GoAhead := False;
         FOnPreview(Preview, GoAhead);
         if not GoAhead then
@@ -3948,7 +4030,13 @@ begin
       MoveRemovedFolders(Stamp);
       FailedCount := 0;
       FProgress.BytesTotal := TotalBytes;
-      for I := 0 to High(Plans) do Inc(FProgress.FilesTotal, Plans[I].NewFiles + Plans[I].Changed);
+      FProgress.DeletedKept := True;
+      for I := 0 to High(Plans) do
+      begin
+        Inc(FProgress.FilesTotal, Plans[I].NewFiles + Plans[I].Changed);
+        Inc(FProgress.Deleted, Plans[I].Deleted);
+        if Srcs[I].NoArchive and (Plans[I].Deleted > 0) then FProgress.DeletedKept := False;
+      end;
       FCopyStarted := Now;
       for I := 0 to High(Srcs) do
       begin
