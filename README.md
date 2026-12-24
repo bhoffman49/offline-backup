@@ -18,7 +18,8 @@ Version **0.14.0** - public beta. MIT licensed (see `LICENSE`). See `CHANGELOG.m
    for, which folders it backs up). Then **Backup** > **Start copy**.
 
 Needs Windows 10 or 11, 64-bit (robocopy is part of Windows). The zip has a short how-to (`README.txt`), and **F1** in
-the program opens the full user guide.
+the program opens the full user guide. `OfflineBackup.exe.sig` in the zip is an OpenPGP signature made with the Level103 key
+(`9946 A07A B26D 38C8 AF26 8A9D 2607 B16E 1EEE 221F`).
 
 ## Screenshots
 

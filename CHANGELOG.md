@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.0 - not released yet
+## 0.14.0 - 2026-12-23
 
 - **Restore**: a new tab to get files back from a drive. Pick the newest copy or a day's archive, look through the folders
   or find a file by name, tick what you want, and choose where it goes: back where it came from, or another folder.

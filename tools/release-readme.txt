@@ -24,7 +24,8 @@ INSTALL
    in the tray, by the clock. Add  /tray  to a shortcut to start it in the tray only.
 
 The first time, Windows may say "Windows protected your PC" because the program is
-new and not signed. Click "More info", then "Run anyway".
+new and has no Microsoft code-signing certificate. Click "More info", then
+"Run anyway".
 
 
 FIRST BACKUP
@@ -53,7 +54,7 @@ GOOD TO KNOW
 - Restore gets files back: from the newest copy or a day's archive, to where they
   came from or to another folder. A preview comes first, and files already on the
   PC in another version are left alone unless you tick Replace.
-- Drives > Verify drive reads every file back and checks it against the
+- Verify, on the Backup tab, reads every file back and checks it against the
   checksums taken when it was copied. MD5 check checks any .md5 file - each
   backed-up folder has one next to it on the drive, readable by other tools too -
   and .sha1, .sha256, .sfv and other checksum lists.
@@ -69,6 +70,16 @@ GOOD TO KNOW
   for the password. After the copy, click Dismount X: (or dismount it in VeraCrypt),
   then unplug. If Windows offers to format the encrypted drive, never click Format.
   More in README.md on the project page.
+
+
+CHECKING THE SIGNATURE (OPTIONAL)
+---------------------------------
+OfflineBackup.exe.sig is my OpenPGP signature for OfflineBackup.exe, made with the
+Level103 key:
+  9946 A07A B26D 38C8 AF26  8A9D 2607 B16E 1EEE 221F
+With that public key imported:
+  gpg --verify OfflineBackup.exe.sig OfflineBackup.exe
+It should say "Good signature from Level103 Communications".
 
 
 UNINSTALL
